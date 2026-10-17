@@ -26,7 +26,7 @@ export default function useRecorder({ lang, mode, keyterms = [], onEvidence, onT
         item = { ...item, ...remote, local: false };
         if (alive.current) callbacks.current.onEvidence(item, id);
         const result = await api.transcribe(blob, language, intent, callbacks.current.keyterms || []);
-        if (alive.current) callbacks.current.onTranscript(result.transcript, item, result.timestamps);
+        if (alive.current) callbacks.current.onTranscript(result.transcript, item, result.timestamps, result.language_heard);
       } catch (e) { if (alive.current) callbacks.current.onError(e.message); }
     }).catch(e => { if (alive.current) callbacks.current.onError("Could not preserve audio: " + e.message); })
       .finally(() => { if (alive.current) setProcessing(n => n - 1); });

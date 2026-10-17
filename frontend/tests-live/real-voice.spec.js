@@ -1,6 +1,10 @@
 // Real end-to-end test. No demo buttons, no cache: real speech -> Sarvam STT -> agent -> extraction -> approval -> BRD + app.
 // Then the same browser tab switches to a different real request, and nothing from the first may leak into the second.
 import { test, expect } from "@playwright/test";
+import { readFileSync } from "node:fs";
+// UI labels as a Hindi user sees them (the same file the app uses).
+const UI = JSON.parse(readFileSync(new URL("../../shared/ui_strings.json", import.meta.url), "utf-8"));
+const H = en => UI.hindi?.[en] || en;
 
 const CLINIC_WORDS = /dental|clinic|appointment|patient|डेंटल|क्लिनिक|अपॉइंटमेंट|मरीज़|मरीज/i;
 // What Sarvam Saaras v4 (codemix) transcribed from clinic_owner.wav in the baseline run.
@@ -17,42 +21,42 @@ test("real voice, real answers, then a different real request in the same tab", 
   page.on("console", m => { if (m.type() === "error") notes.push("console error: " + m.text().slice(0, 160)); });
   const approveAll = async reviewer => {
     const fast = page.getByRole("region", { name: "Fast approval" });
-    if (await fast.getByRole("button", { name: /Approve \d+ verified/ }).count()) {
-      await fast.getByLabel("Reviewer name").fill(reviewer);
-      await fast.getByRole("button", { name: /Approve \d+ verified/ }).click();
+    if (await fast.locator(".fast-buttons button").count() === 2) {  // two buttons = some points can be approved in one step
+      await fast.getByLabel(H("Reviewer name")).fill(reviewer);
+      await fast.locator(".fast-buttons .btn-ok").click();
     } else {
-      if (await fast.count()) await fast.getByLabel("Reviewer name").fill(reviewer);
-      await page.getByRole("button", { name: "Review and approve" }).click();
-      await page.getByLabel("Reviewer name").fill(reviewer);
+      if (await fast.count()) await fast.getByLabel(H("Reviewer name")).fill(reviewer);
+      await page.getByRole("button", { name: H("Review and approve →") }).click();
+      await page.getByLabel(H("Reviewer name")).fill(reviewer);
     }
     let clicks = 0;
-    while (await page.getByRole("heading", { name: "Approve each point" }).count()) { await page.getByRole("button", { name: /^Approve/ }).first().click(); clicks++; }
+    while (await page.getByRole("heading", { name: H("Approve each point") }).count()) { await page.locator(".decide-top .btn-ok").click(); clicks++; }
     return clicks;
   };
 
   await page.goto("/");
   await page.getByRole("button", { name: "हिंदी", exact: true }).click();
-  await page.getByRole("button", { name: "Start capturing" }).click();
+  await page.getByRole("button", { name: H("Start capturing →") }).click();
 
   if (process.env.PW_INPUT === "typed") {
     // Typed real input: the exact transcript Sarvam produced from the real speech in the 17 Oct baseline run.
-    await page.getByLabel("Transcript", { exact: true }).fill(SPOKEN_CLINIC);
+    await page.getByLabel(H("Transcript"), { exact: true }).fill(SPOKEN_CLINIC);
     times["1. input"] = "typed (Sarvam key unavailable)";
   } else {
     // 1. Speak: the fake microphone plays real Hindi speech (26 s).
-    await page.getByRole("button", { name: "Record microphone" }).click();
+    await page.getByRole("button", { name: H("Record microphone") }).click();
     await page.waitForTimeout(27000);
     await lap("1. speech -> transcript after Stop", async () => {
-      await page.getByRole("button", { name: "Stop recording" }).click();
-      await expect(page.getByLabel("Transcript", { exact: true })).toHaveValue(/क्लिनिक|अपॉइंटमेंट|रजिस्टर|व्हाट्सऐप|clinic|appointment/i, { timeout: 90000 });
-      await expect(page.getByRole("button", { name: /Next: agent checks for gaps/ })).toBeEnabled({ timeout: 90000 });
+      await page.getByRole("button", { name: H("Stop recording") }).click();
+      await expect(page.getByLabel(H("Transcript"), { exact: true })).toHaveValue(/क्लिनिक|अपॉइंटमेंट|रजिस्टर|व्हाट्सऐप|clinic|appointment/i, { timeout: 90000 });
+      await expect(page.getByRole("button", { name: H("Next: agent checks for gaps →") })).toBeEnabled({ timeout: 90000 });
     });
   }
-  notes.push("transcript: " + (await page.getByLabel("Transcript", { exact: true }).inputValue()).replace(/\n/g, " / ").slice(0, 300));
+  notes.push("transcript: " + (await page.getByLabel(H("Transcript"), { exact: true }).inputValue()).replace(/\n/g, " / ").slice(0, 300));
 
   // 2. Agent questions, answered by typing like a real owner.
   await lap("2. agent's first question", async () => {
-    await page.getByRole("button", { name: /Next: agent checks for gaps/ }).click();
+    await page.getByRole("button", { name: H("Next: agent checks for gaps →") }).click();
     await expect(page.locator(".question-card")).toBeVisible({ timeout: 90000 });
   });
   notes.push("completeness after speech: " + await page.locator(".meter-pct").innerText() + " | " + (await page.locator(".meter-card .source-note").first().innerText()).slice(0, 120)
@@ -60,10 +64,10 @@ test("real voice, real answers, then a different real request in the same tab", 
   const answers = ["रिसेप्शनिस्ट और मैं, दो लोग इसे इस्तेमाल करेंगे, और लगभग सौ मरीज़।", "हमें यह अगले महीने तक चाहिए।", "बजट लगभग पचास हज़ार रुपये है।"];
   for (let i = 0; i < answers.length && await page.locator(".question-card").count(); i++) {
     notes.push(`Q${i + 1}: ` + (await page.locator(".question-card").innerText()).split("\n").slice(0, 3).join(" | ").slice(0, 200));
-    await page.getByLabel(/Answer in/).fill(answers[i]);
+    await page.getByLabel(H("Answer in any language (speak or type)")).fill(answers[i]);
     const before = await page.locator(".question-card").innerText();
     await lap(`3.${i + 1} next question after answer ${i + 1}`, async () => {
-      await page.getByRole("button", { name: "Save answer →" }).click();
+      await page.getByRole("button", { name: H("Save answer →") }).click();
       // Wait for the NEXT question to be on screen (or the "all done" card), not merely for the old card to disappear.
       await expect.poll(async () => {
         if (await page.locator(".done-card").count()) return "done";
@@ -76,7 +80,7 @@ test("real voice, real answers, then a different real request in the same tab", 
 
   // 3. Extraction and review.
   await lap("4. extraction (+ conflicts)", async () => {
-    await page.getByRole("button", { name: "Extract requirements →" }).click();
+    await page.getByRole("button", { name: H("Extract requirements →") }).click();
     await expect(page.locator(".rule-editor, .owner-card").first()).toBeVisible({ timeout: 90000 });
   });
   notes.push("rules: " + (await page.locator(".rule-editor legend, .owner-card h3").allInnerTexts()).join(" | "));
@@ -86,25 +90,25 @@ test("real voice, real answers, then a different real request in the same tab", 
   const clicks = await approveAll("Dr. Mehta");
   times["5. approval"] = `${clicks} screens clicked, ${((Date.now() - tApprove) / 1000).toFixed(1)} s`;
   await lap("6. BRD sections + AI app ready", async () => {
-    await expect(page.locator(".ai-bar")).toContainText(/AI drafted/, { timeout: 120000 });
+    await expect(page.locator(".ai-bar")).toContainText("🚫", { timeout: 120000 });  // the drafted-items line
     await expect(page.locator(".brd-app-col iframe")).toHaveAttribute("srcdoc", /<html/i, { timeout: 120000 });
-    await expect(page.locator(".brd-app-col")).not.toContainText("still being built", { timeout: 120000 });
+    await expect(page.locator(".brd-app-col")).not.toContainText(H("Requirement simulator (the AI app is still being built)"), { timeout: 120000 });
   });
   const brd1 = await page.locator(".brd-doc").innerText();
   notes.push("session 1 BRD mentions the clinic: " + CLINIC_WORDS.test(brd1));
 
   // 5. Same tab: go back and give a completely different real request (what happened in the failed test).
-  while (!(await page.getByLabel("Transcript", { exact: true }).count())) await page.getByRole("button", { name: /Back/ }).click();
+  while (!(await page.getByLabel(H("Transcript"), { exact: true }).count())) await page.getByRole("button", { name: H("Back") }).click();
   await page.locator(".tx-edit").evaluate(d => { d.open = true; });
-  await page.getByLabel("Transcript", { exact: true }).fill(ROOMMATES);
-  await page.getByRole("button", { name: /Next: agent checks for gaps/ }).click();
+  await page.getByLabel(H("Transcript"), { exact: true }).fill(ROOMMATES);
+  await page.getByRole("button", { name: H("Next: agent checks for gaps →") }).click();
   await expect(page.locator(".meter-pct")).toBeVisible({ timeout: 90000 });
-  await page.getByRole("button", { name: "Extract requirements →" }).click();
+  await page.getByRole("button", { name: H("Extract requirements →") }).click();
   await expect(page.locator(".rule-editor, .owner-card").first()).toBeVisible({ timeout: 90000 });
   await approveAll("Rahul");
   await lap("7. second session BRD + app ready", async () => {
-    await expect(page.locator(".ai-bar")).toContainText(/AI drafted/, { timeout: 120000 });
-    await expect(page.locator(".brd-app-col")).not.toContainText("still being built", { timeout: 120000 });
+    await expect(page.locator(".ai-bar")).toContainText("🚫", { timeout: 120000 });  // the drafted-items line
+    await expect(page.locator(".brd-app-col")).not.toContainText(H("Requirement simulator (the AI app is still being built)"), { timeout: 120000 });
   });
   await page.waitForTimeout(15000);  // give any late background result from session 1 time to arrive, as it did in the failed test
   const brd2 = await page.locator(".brd-doc").innerText();

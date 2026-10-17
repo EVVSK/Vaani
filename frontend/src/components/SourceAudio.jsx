@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api/client.js";
 import { audioStore } from "../api/storage.js";
+import { useT } from "../data/ui.jsx";
 
 export default function SourceAudio({ evidence, start, end, portal, caption }) {
+  const t = useT();
   const [url, setUrl] = useState("");
   const [error, setError] = useState("");
   const player = useRef();
@@ -15,15 +17,15 @@ export default function SourceAudio({ evidence, start, end, portal, caption }) {
         let blob;
         if (!portal) blob = await audioStore("get", evidence.localId || evidence.id).catch(() => null);
         if (!blob && (portal || evidence.key)) blob = await api.audio(evidence, portal);
-        if (!blob) throw new Error("Original recording unavailable on this device.");
+        if (!blob) throw new Error(t("Original recording unavailable on this device."));
         if (active) { objectURL = URL.createObjectURL(blob); setUrl(objectURL); }
       } catch (e) { if (active) setError(e.message); }
     })();
     return () => { active = false; if (objectURL) URL.revokeObjectURL(objectURL); };
   }, [evidence?.id, evidence?.key, portal?.id, portal?.key]);
-  if (!evidence) return <p className="source-note">Text source only — no original audio attached.</p>;
+  if (!evidence) return <p className="source-note">{t("Text source only — no original audio attached.")}</p>;
   return <div className="source-audio">
-    <p>{caption || (start != null && end != null ? `Original clip · ${start}s–${end}s` : "Original recording · full segment")}</p>
+    <p>{caption || (start != null && end != null ? t("Original clip · {start}s–{end}s", { start, end }) : t("Original recording · full segment"))}</p>
     {url && <audio ref={player} controls preload="metadata" src={url}
       onLoadedMetadata={() => { if (start != null) player.current.currentTime = start; }}
       onPlay={() => { const p = player.current; if (start != null && (p.currentTime < start || (end != null && p.currentTime >= end))) p.currentTime = start; }}

@@ -63,6 +63,7 @@ TRANSLATE_CONCURRENCY = int(os.getenv("TRANSLATE_CONCURRENCY", "4"))  # some Sar
 # bulbul:v4-flash the recommended TTS model, sarvam-105b-conversations the 32K chat model built for short turns.
 SARVAM_STT_MODEL = os.getenv("SARVAM_STT_MODEL", "saaras:v4")
 SARVAM_STT_MODE = os.getenv("SARVAM_STT_MODE", "codemix")  # v4 only: transcribe | codemix | verbatim | translit
+SARVAM_STT_LANGUAGE = os.getenv("SARVAM_STT_LANGUAGE", "auto")  # auto: detect the spoken language per clip | chosen: use the UI language
 SARVAM_TTS_MODEL = os.getenv("SARVAM_TTS_MODEL", "bulbul:v4-flash")
 SARVAM_TTS_SPEAKER = os.getenv("SARVAM_TTS_SPEAKER", "").strip()  # blank = per-language persona (v4) or shubh (v3)
 SARVAM_TRANSLATE_MODEL = os.getenv("SARVAM_TRANSLATE_MODEL", "sarvam-translate:v1")

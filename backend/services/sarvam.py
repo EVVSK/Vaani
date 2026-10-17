@@ -65,7 +65,7 @@ def _check(r):
         raise SarvamError("Sarvam rejected the API key (invalid_api_key). Put a current key from dashboard.sarvam.ai in backend/.env and restart the backend.", 403)
     if r.status_code == 429:
         raise SarvamError("Sarvam rate limit reached. Retry in a few seconds.", 429)
-    _check(r)
+    r.raise_for_status()
 
 
 def _headers():
@@ -96,8 +96,17 @@ def clean_keyterms(terms) -> list[str]:
     return out
 
 
+CODE_LANGS = {v: k for k, v in LANG_CODES.items()}
+
+
+def stt_language_code(lang):
+    """Auto-detect by default: the website language is a reading preference, not a promise about what will be spoken.
+    A Hindi-UI user who speaks Tamil must get a Tamil transcript ("unknown" = Saaras language identification)."""
+    return "unknown" if config.SARVAM_STT_LANGUAGE == "auto" else LANG_CODES[lang]
+
+
 async def transcribe(audio_bytes, lang, filename="recording.webm", content_type="audio/webm", keyterms=None):
-    data = {"language_code": LANG_CODES[lang], "model": config.SARVAM_STT_MODEL, "with_timestamps": "true"}
+    data = {"language_code": stt_language_code(lang), "model": config.SARVAM_STT_MODEL, "with_timestamps": "true"}
     if stt_is_v4():
         data["mode"] = config.SARVAM_STT_MODE  # codemix: "मुझे stock alert चाहिए" stays readable
         terms = clean_keyterms(keyterms)
@@ -106,8 +115,14 @@ async def transcribe(audio_bytes, lang, filename="recording.webm", content_type=
     async with httpx.AsyncClient(timeout=60) as client:
         r = await client.post(f"{SARVAM_BASE}/speech-to-text", headers=_headers(),
             files={"file": (filename, audio_bytes, content_type)}, data=data)
+        if r.status_code == 400 and data["language_code"] == "unknown":  # model without language identification
+            data["language_code"] = LANG_CODES[lang]
+            r = await client.post(f"{SARVAM_BASE}/speech-to-text", headers=_headers(),
+                files={"file": (filename, audio_bytes, content_type)}, data=data)
         _check(r)
-        return r.json()
+        result = r.json()
+        heard = CODE_LANGS.get(result.get("language_code") or data["language_code"])
+        return {**result, "language_heard": heard}
 
 
 def split_text(text: str, limit: int) -> list[str]:
@@ -375,7 +390,7 @@ def _meeting_job(path, language_code, num_speakers, keyterms):
 async def transcribe_meeting(audio_bytes, lang, filename="meeting.wav", num_speakers=2, keyterms=None):
     """Diarized transcript of a recorded meeting (any length up to Sarvam's 2 h batch limit).
     Returns {"transcript", "timestamps", "entries": [{"speaker_id","transcript","start","end"}], "language_code"}."""
-    language_code = LANG_CODES.get(lang, "unknown") if lang else "unknown"
+    language_code = stt_language_code(lang) if lang in LANG_CODES else "unknown"
     suffix = os.path.splitext(filename or "")[1] or ".wav"
     fd, path = tempfile.mkstemp(prefix="vaani-meeting-", suffix=suffix)
     try:

@@ -57,7 +57,7 @@ class MeetingNotesTests(unittest.TestCase):
                                  data={"lang": "hindi", "num_speakers": "2", "keyterms": json.dumps(["इलायची"])})
         self.assertEqual(r.status_code, 200, r.text)
         body = r.json()
-        self.assertEqual((seen["language_code"], seen["num_speakers"], seen["keyterms"]), ("hi-IN", 2, ["इलायची"]))
+        self.assertEqual((seen["language_code"], seen["num_speakers"], seen["keyterms"]), ("unknown", 2, ["इलायची"]))  # auto-detect: a meeting may be in any language
         self.assertEqual(body["speakers"], ["Speaker 1", "Speaker 2"])  # first voice heard is Speaker 1, whatever Sarvam's id
         self.assertEqual([l["speaker"] for l in body["lines"]], ["Speaker 1", "Speaker 2", "Speaker 1"])
         self.assertTrue(body["transcript"].startswith("[Speaker 1] हम Indore"))

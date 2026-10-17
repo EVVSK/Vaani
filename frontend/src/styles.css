@@ -879,3 +879,9 @@ details.sarvam-strip .sv-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8p
 /* The floating guide button must never hide a button or the mic text on a phone. */
 .wrap{padding-bottom:96px}
 @media(max-width:640px){.helpbot{right:12px;bottom:12px}.help-fab{padding:10px 14px;font-size:.9rem;opacity:.92}}
+/* Language first: the very first thing on the start page, large and easy to tap. */
+.lang-first{margin:4px 0 8px;padding:16px;border:1px solid var(--line);border-radius:var(--r,12px);background:var(--card)}
+.lang-first legend{font-size:1rem;font-weight:700;color:var(--ink);text-transform:none;letter-spacing:0;padding:0 6px}
+.lang-first .chips{gap:10px}
+.lang-first .source-note{margin:10px 0 0}
+.heard-note{display:inline-block;margin:6px 0 0;padding:3px 10px;border-radius:999px;background:var(--accent-soft,#fdf1e3);font-weight:600;font-size:.9rem}

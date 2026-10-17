@@ -18,10 +18,11 @@ import Interview from "./components/Interview.jsx";
 import { ConflictCard, VerifierSummary, VerifyBadge } from "./components/Verifier.jsx";
 import useRecorder from "./components/useRecorder.js";
 import HelpBot from "./components/HelpBot.jsx";
-import { T, tr, plainRule } from "./data/ui.jsx";
+import { LangContext, translate, plainRule } from "./data/ui.jsx";
 
 const PHASES = ["landing", "record", "interview", "extract", "signoff", "brd"];
-const PHASE_KEY = { landing: "step_start", record: "step_speak", interview: "step_questions", extract: "step_review", signoff: "step_approve", brd: "step_brd" };
+const PHASE_LABEL = { landing: "Start", record: "Speak", interview: "Questions", extract: "Check", signoff: "Approve", brd: "Document and app" };
+const LANG_TAG = { english: "en", hindi: "hi", marathi: "mr", tamil: "ta", telugu: "te", bengali: "bn", kannada: "kn" };
 const STORAGE_KEY = "vaani_session";
 // The landing page shows only the BRD flow. The three older document types stay reachable with ?modes=all.
 const SHOW_ALL_MODES = typeof location !== "undefined" && new URLSearchParams(location.search).get("modes") === "all";
@@ -69,7 +70,7 @@ function keytermsFor(s) {
   s.speakers.filter(n => n !== "Owner").forEach(add);  // the default label is not a spoken word; Saaras inserted it into speech
   return [...out].slice(0, 50);
 }
-const fresh = (mode = "business", lang = "hindi", a11y = "standard", targetDevice = typeof window !== "undefined" && window.innerWidth <= 768 ? "mobile" : "desktop") => ({
+const fresh = (mode = "business", lang = "english", a11y = "standard", targetDevice = typeof window !== "undefined" && window.innerWidth <= 768 ? "mobile" : "desktop") => ({
   version: 3, phase: "landing", mode, lang, a11y, targetDevice, tx: "", rules: [], approved: [], soIdx: 0,
   evidence: [], metadata: {}, widgets: {}, demo: false, reviewNotes: [], published: null, domain: MODE_DOMAIN[mode],
   speakers: ["Owner"], speaker: "Owner", answers: [], skipped: [], gaps: null, draftAnswer: "", conflicts: [], rejected: [],
@@ -94,14 +95,14 @@ export default function App() {
   return <Workspace />;
 }
 
-function SarvamStrip({ health, used }) {
+function SarvamStrip({ health, used, t }) {
   const on = !!health?.live_stt;
   const sv = health?.sarvam || {};
   const ver = id => (id || "").replace(/^[a-z-]+:/, "");
-  const chip = (key, label) => <span className={"sv-chip" + (used[key] ? " sv-used" : "")} title={used[key] ? "Used in this session" : on ? "Available" : "Not configured"}>{used[key] ? "●" : "○"} {label}</span>;
+  const chip = (key, label) => <span className={"sv-chip" + (used[key] ? " sv-used" : "")} title={used[key] ? t("Used in this session") : on ? t("Available") : t("Not configured")}>{used[key] ? "●" : "○"} {label}</span>;
   // One quiet line for users; the model details stay one tap away for judges and developers.
   return <details className="sarvam-strip" aria-label="Sarvam APIs">
-    <summary><span className="sv-brand">Powered by Sarvam AI</span>{health && !on && <span className="sv-off"> · voice service not set up</span>}</summary>
+    <summary><span className="sv-brand">Powered by Sarvam AI</span>{health && !on && <span className="sv-off"> · {t("voice service not set up")}</span>}</summary>
     <div className="sv-chips">
       {chip("stt", "Saaras " + (on ? ver(sv.stt) + (sv.stt_mode ? " · " + sv.stt_mode : "") : "speech-to-text"))}
       {chip("translate", "Sarvam Translate")}
@@ -137,8 +138,8 @@ function Workspace() {
     lang: s.lang, mode: s.mode, keyterms: keytermsFor(s),
     onEvidence: (item, oldId) => set(p => p.phase === "signoff" ? p : ({ ...p, demo: p.phase === "interview" ? p.demo : false, approved: [], published: null,
       evidence: oldId ? p.evidence.map(e => e.id === oldId ? { ...item, speaker: e.speaker } : e) : [...p.evidence, { ...item, speaker: p.speaker }] })),
-    onTranscript: (text, item, timestamps) => set(p => p.phase === "signoff" ? { ...p, voiceHeard: { text, evidenceId: item.id, at: Date.now() }, sarvamUsed: { ...p.sarvamUsed, stt: true } } : ({
-      ...p, tx: [p.tx, speakerLine(p.speaker, text)].filter(Boolean).join("\n"), demo: p.phase === "interview" ? p.demo : false,
+    onTranscript: (text, item, timestamps, heard) => set(p => p.phase === "signoff" ? { ...p, voiceHeard: { text, evidenceId: item.id, at: Date.now() }, sarvamUsed: { ...p.sarvamUsed, stt: true } } : ({
+      ...p, heardLang: heard || p.heardLang, tx: [p.tx, speakerLine(p.speaker, text)].filter(Boolean).join("\n"), demo: p.phase === "interview" ? p.demo : false,
       draftAnswer: p.phase === "interview" ? [p.draftAnswer, text].filter(Boolean).join(" ") : p.draftAnswer,
       evidence: p.evidence.map(e => e.id === item.id ? { ...e, transcript: text, timestamps } : e), sarvamUsed: { ...p.sarvamUsed, stt: true } })),
     onError: setError,
@@ -147,7 +148,7 @@ function Workspace() {
   useEffect(() => { active.current = true; api.health().then(h => active.current && setHealth(h)).catch(() => setHealth(null)); return () => { active.current = false; requestVersion.current++; }; }, []);
   useEffect(() => {
     try { sessionStorage.setItem(STORAGE_KEY, JSON.stringify(s)); setStorageError(""); }
-    catch { setStorageError("Session storage is unavailable or full. Keep this page open to preserve your progress."); }
+    catch { setStorageError(t("Session storage is unavailable or full. Keep this page open to preserve your progress.")); }
   }, [s]);
   useEffect(() => {
     document.body.classList.remove("a11y-standard", "a11y-lowVision", "a11y-deaf");
@@ -162,6 +163,9 @@ function Workspace() {
   }, [locked]);
 
   const langLabel = LANGS.find(([c]) => c === s.lang)?.[1];
+  const t = (en, vars) => translate(s.lang, en, vars);
+  const heardLabel = LANGS.find(([c]) => c === s.heardLang)?.[1];
+  useEffect(() => { document.documentElement.lang = LANG_TAG[s.lang] || "en"; }, [s.lang]);
   const index = PHASES.indexOf(s.phase);
   const approved = s.approved;
   const sarvamVoice = !!health?.live_stt;
@@ -209,7 +213,7 @@ function Workspace() {
   // ── Recorded meeting (Sarvam batch diarization) and notes photo (Sarvam Doc AI) as input ──
   const importMeeting = async file => {
     if (!file) return;
-    setError(""); setUploading("Sarvam is transcribing the recording and separating speakers (about 10 seconds per minute of audio)…");
+    setError(""); setUploading(t("Sarvam is transcribing the recording and separating speakers (about 10 seconds per minute of audio)…"));
     try {
       const out = await api.meeting(file, s.lang, 2, keytermsFor(s));
       // First voice heard is the Owner, second the Manager; rename below if that is wrong.
@@ -223,7 +227,7 @@ function Workspace() {
   };
   const importNotes = async file => {
     if (!file) return;
-    setError(""); setUploading("Sarvam Doc AI is reading the notes…");
+    setError(""); setUploading(t("Sarvam Doc AI is reading the notes…"));
     try {
       const out = await api.notes(file, s.lang);
       const speakers = s.speakers.includes("Notes") ? s.speakers : [...s.speakers, "Notes"];
@@ -234,8 +238,8 @@ function Workspace() {
   // Roman-script Hindi/Kannada ("delivery 2 ghante me") typed or pasted -> native script via Sarvam.
   const romanLines = s.lang !== "english" && /[A-Za-z]{3,}/.test(s.tx) && !/[\u0900-\u0DFF]/.test(s.tx.replace(/^\[[^\]]*\]/gm, ""));
   const toNativeScript = async () => {
-    setError(""); setUploading("Sarvam is converting Roman script to " + langLabel + "…");
-    try { const out = await api.transliterate({ text: s.tx, target: s.lang }); if (out.changed) invalidate({ tx: out.text, rules: [], gaps: null }); else setError("Nothing to convert."); }
+    setError(""); setUploading(t("Converting Roman script to {language} script…", { language: langLabel }));
+    try { const out = await api.transliterate({ text: s.tx, target: s.lang }); if (out.changed) invalidate({ tx: out.text, rules: [], gaps: null }); else setError(t("Nothing to convert.")); }
     catch (e) { setError(e.message); } finally { setUploading(""); }
   };
   const renameSpeaker = (from, to) => {
@@ -290,21 +294,21 @@ function Workspace() {
       (r.source_quote && !s.tx.includes(r.source_quote)) ||
       ((r.start == null) !== (r.end == null)) || (r.start != null && (r.end <= r.start || r.start < 0)) ||
       (r.start != null && (!r.evidence_id || r.end > (s.evidence.find(e => e.id === r.evidence_id)?.duration || Infinity))));
-    if (invalid) { setError(`Fix “${invalid.title || "untitled"}”: complete each field, copy the source text exactly, and use a valid clip range.`); return false; }
+    if (invalid) { setError(t("Fix “{title}”: complete each field, copy the source text exactly, and use a valid clip range.", { title: invalid.title || t("untitled") })); return false; }
     return s.rules.length > 0;
   };
   const queueIds = s.queue.length ? s.queue : s.rules.map(r => r.id);
   const reviewRule = s.rules.find(r => r.id === queueIds[s.soIdx]) || null;
   const reviewCheck = reviewRule ? checks[s.rules.indexOf(reviewRule)] : null;
   const decide = (approve, spoken = null) => {
-    if (!s.metadata.reviewer?.trim()) { setError("Enter the reviewer's name before recording a decision."); return; }
+    if (!s.metadata.reviewer?.trim()) { setError(t("Enter the reviewer's name before recording a decision.")); return; }
     setError("");
     const r = reviewRule;
     if (!r) return;
     const next = approved.filter(a => a.id !== r.id);
     if (approve) next.push({ ...r, approved_at: new Date().toISOString(), approved_by: spoken ? `${s.metadata.reviewer} · by voice ("${spoken}")` : s.metadata.reviewer });
     next.sort((a, b) => s.rules.findIndex(x => x.id === a.id) - s.rules.findIndex(x => x.id === b.id));  // FR-01… stay in spoken order
-    patch({ approved: next, published: null, docLang: "english", translations: null, voiceHeard: null, voiceNote: spoken ? `Heard "${spoken}" → ${approve ? "approved" : "skipped"}` : "", ...(s.soIdx + 1 >= queueIds.length ? { phase: "brd" } : { soIdx: s.soIdx + 1 }) });
+    patch({ approved: next, published: null, docLang: "english", translations: null, voiceHeard: null, voiceNote: spoken ? t(approve ? "Heard “{words}” → approved" : "Heard “{words}” → skipped", { words: spoken }) : "", ...(s.soIdx + 1 >= queueIds.length ? { phase: "brd" } : { soIdx: s.soIdx + 1 }) });
   };
   // Fast approval: every requirement the verifier fully checked, in one step. Flagged ones and rules in an unresolved
   // stakeholder conflict still get individual human review.
@@ -313,7 +317,7 @@ function Workspace() {
   const startReview = bulk => {
     if (!validateRules()) return;
     const reviewer = (s.metadata.reviewer || s.metadata.owner || s.speakers[0] || "").trim();
-    if (bulk && !reviewer) { setError("Enter the reviewer's name to approve the verified requirements."); return; }
+    if (bulk && !reviewer) { setError(t("Enter the reviewer's name to approve the verified requirements.")); return; }
     setError("");
     const now = new Date().toISOString();
     const okIds = new Set(bulk ? autoOk.map(r => r.id) : []);
@@ -336,7 +340,7 @@ function Workspace() {
     const verdict = spokenDecision(heard);
     if (verdict === "yes") decide(true, heard);
     else if (verdict === "no") decide(false, heard);
-    else patch({ voiceHeard: null, voiceNote: `Heard "${heard}". Say haan or nahi, or use the buttons.` });
+    else patch({ voiceHeard: null, voiceNote: t("Heard “{words}”. Say haan or nahi, or use the buttons.", { words: heard }) });
   }, [s.voiceHeard]);
 
   // ── Final BRD: the AI drafts the sections (verified) and builds the app in parallel, starting during sign-off.
@@ -405,12 +409,12 @@ function Workspace() {
   const publish = async key => {
     setBusy(true); setError("");
     try {
-      if (!approved.length) throw new Error("Approve at least one requirement before publishing.");
+      if (!approved.length) throw new Error(t("Approve at least one requirement before publishing."));
       const mapping = {}, evidence = [];
       for (const e of s.evidence) {
         if (!e.local) { evidence.push(e); continue; }
         const blob = await audioStore("get", e.localId || e.id);
-        if (!blob) throw new Error("A source recording is missing. Return to review and remove its reference or re-record.");
+        if (!blob) throw new Error(t("A source recording is missing. Return to review and remove its reference or re-record."));
         const remote = await api.upload(blob, e.captured_at);
         mapping[e.id] = remote.id;
         evidence.push({ ...e, ...remote, local: false });
@@ -431,98 +435,102 @@ function Workspace() {
   };
   const addSpeaker = name => { const v = name.trim().slice(0, 40); if (v && !s.speakers.includes(v)) patch({ speakers: [...s.speakers, v], speaker: v }); };
   const appLanguage = LANGS.find(([c]) => c === (currentApp?.language || "english"))?.[1];
-  const appLabel = (currentApp?.generator?.startsWith("ai:") ? "AI-generated from your BRD" : s.mode === "business" ? "Requirement simulator (built from the BRD, no AI)" : "Template filled with your requirements") + " · " + appLanguage;
+  const appLabel = t(currentApp?.generator?.startsWith("ai:") ? "AI-generated from your BRD" : s.mode === "business" ? "Requirement simulator (built from the BRD, no AI)" : "Template filled with your requirements") + " · " + appLanguage;
   const draftPending = pending.includes("draft:" + approvedKey), appPending = pending.includes("app:" + approvedKey + "|" + s.docLang);
   const visibleConflicts = s.conflicts.filter(c => !c.deferred && c.rule_ids.every(id => s.rules.some(r => r.id === id)));
   const transcriptLines = s.tx.split("\n").filter(l => l.trim()).map(lineParts);
 
-  return <main className="wrap">
+  return <LangContext.Provider value={s.lang}><main className="wrap">
     <header className="topbar">
-      <div className="brand"><span className="logo">Vaani</span><span className="dev" lang="hi">वाणी</span><span className="tagline">Voice-first BRD agent</span></div>
-      <nav aria-label="Workflow"><ol className="phase-list">{PHASES.map((p, i) => <li key={p} aria-current={s.phase === p ? "step" : undefined} className={i < index ? "done" : ""}><span className="step-n">{i + 1}</span><span className="step-l">{tr(s.lang, PHASE_KEY[p])}</span></li>)}</ol></nav>
-      <span className="lang-pill" title="Language">{langLabel}</span>
+      <div className="brand"><span className="logo">Vaani</span><span className="dev" lang="hi">वाणी</span><span className="tagline">{t("Voice-first BRD agent")}</span></div>
+      <nav aria-label={t("Workflow")}><ol className="phase-list">{PHASES.map((p, i) => <li key={p} aria-current={s.phase === p ? "step" : undefined} className={i < index ? "done" : ""}><span className="step-n">{i + 1}</span><span className="step-l">{t(PHASE_LABEL[p])}</span></li>)}</ol></nav>
+      <span className="lang-pill" title={t("Language")}>{langLabel}</span>
     </header>
-    <SarvamStrip health={health} used={s.sarvamUsed} />
-    {index > 0 && <button className="btn-back" disabled={locked} onClick={() => { setError(""); patch({ phase: PHASES[index - 1] }); }}>← Back</button>}
-    <div ref={heading} tabIndex="-1" className="phase-focus" aria-label={"Step " + (index + 1)} />
+    <SarvamStrip health={health} used={s.sarvamUsed} t={t} />
+    {index > 0 && <button className="btn-back" disabled={locked} onClick={() => { setError(""); patch({ phase: PHASES[index - 1] }); }}>← {t("Back")}</button>}
+    <div ref={heading} tabIndex="-1" className="phase-focus" aria-label={t("Step {n}", { n: index + 1 })} />
     {error && <div className="notice error" role="alert">{error}</div>}
     {storageError && <div className="notice" role="status">{storageError}</div>}
-    {busy && s.phase !== "interview" && <p role="status" className="agent-thinking">{s.phase === "extract" ? "🧠 Writing down each point in your exact words, then checking that everyone agrees… (about 10 seconds)" : "Working…"}</p>}
+    {busy && s.phase !== "interview" && <p role="status" className="agent-thinking">{s.phase === "extract" ? "🧠 " + t("Writing down each point in your exact words, then checking that everyone agrees… (about 10 seconds)") : t("Working…")}</p>}
 
     {s.phase === "landing" && <>
+      <fieldset className="choice-group lang-pick lang-first"><legend>{t("Choose your language")}</legend>
+        <div className="chips">{LANGS.map(([c, label]) => <button aria-pressed={s.lang === c} key={c} lang={LANG_TAG[c]} className={"chip" + (s.lang === c ? " on" : "")} onClick={() => { if (c !== s.lang) set(fresh(s.mode, c, s.a11y, s.targetDevice)); }}>{label}</button>)}</div>
+        <p className="source-note">{t("The whole tool switches to this language. You can speak in any language.")}</p>
+      </fieldset>
       <section className="hero">
-        <h1 className="big">Speak your requirements.<br /><span className="accent">Get a checked BRD</span> and a working app.</h1>
-        <p className="lead">Talk in your own language. Vaani writes it down, asks about anything you missed, and makes the document and a first version of the app.</p>
+        <h1 className="big">{t("Speak your requirements.")}<br /><span className="accent">{t("Get a checked BRD")}</span> {t("and a working app.")}</h1>
+        <p className="lead">{t("Talk in your own language. Vaani writes it down, asks about anything you missed, and makes the document and a first version of the app.")}</p>
       </section>
-      <fieldset className="choice-group lang-pick"><legend><T lang={s.lang} k="choose_language" /></legend><div className="chips">{LANGS.map(([c, label]) => <button aria-pressed={s.lang === c} key={c} className={"chip" + (s.lang === c ? " on" : "")} onClick={() => { if (c !== s.lang) set(fresh(s.mode, c, s.a11y, s.targetDevice)); }}>{label}</button>)}</div></fieldset>
-      <button className="btn btn-primary btn-full btn-start" onClick={() => patch({ phase: "record" })}><T lang={s.lang} k="start" en="Start capturing →" /></button>
+      <button className="btn btn-primary btn-full btn-start" onClick={() => patch({ phase: "record" })}>{t("Start capturing →")}</button>
       <ul className="hero-points">
-        <li><b>Your words</b> Every point in the document quotes the speaker exactly.</li>
-        <li><b>Checked</b> A number nobody said is stopped and shown to you.</li>
-        <li><b>Every voice</b> When the owner and manager disagree, you hear both and choose.</li>
+        <li><b>{t("Your words")}</b> {t("Every point in the document quotes the speaker exactly.")}</li>
+        <li><b>{t("Checked")}</b> {t("A number nobody said is stopped and shown to you.")}</li>
+        <li><b>{t("Every voice")}</b> {t("When the owner and manager disagree, you hear both and choose.")}</li>
       </ul>
       {SHOW_ALL_MODES
-        ? <fieldset className="choice-group"><legend>What are you capturing?</legend><div className="intent-grid">{INTENT_MODES.map(m => <button key={m.id} aria-pressed={s.mode === m.id} className={"intent-card" + (s.mode === m.id ? " on" : "")} onClick={() => { if (m.id !== s.mode) set(fresh(m.id, s.lang, s.a11y, s.targetDevice)); }}><span className="intent-icon">{m.icon}</span><span><strong>{m.title}</strong><span className="intent-desc">{m.desc}</span></span></button>)}</div></fieldset>
-        : <p className="landing-mode"><span>Making: <b>{INTENT_MODES[0].title}</b></span><a href="?modes=all">Other document types</a></p>}
-      <details className="more-options" open={s.a11y !== "standard"}><summary>More options: phone or computer app, large text, typing instead of speaking</summary>
-        <fieldset className="choice-group"><legend>The app should be built for</legend><div className="modes">{[["desktop", "💻 Laptop / Desktop Webpage"], ["mobile", "📱 Mobile App"]].map(([c, label]) => <button aria-pressed={s.targetDevice === c} className={"mode" + (s.targetDevice === c ? " on" : "")} key={c} onClick={() => patch({ targetDevice: c })}>{label}</button>)}</div></fieldset>
-        <fieldset className="choice-group"><legend>Accessibility</legend><div className="modes">{[["standard", "Standard"], ["lowVision", "Low vision"], ["deaf", "Deaf / HoH · type input"]].map(([c, label]) => <button aria-pressed={s.a11y === c} className={"mode" + (s.a11y === c ? " on" : "")} key={c} onClick={() => patch({ a11y: c })}>{label}</button>)}</div></fieldset>
+        ? <fieldset className="choice-group"><legend>{t("What are you capturing?")}</legend><div className="intent-grid">{INTENT_MODES.map(m => <button key={m.id} aria-pressed={s.mode === m.id} className={"intent-card" + (s.mode === m.id ? " on" : "")} onClick={() => { if (m.id !== s.mode) set(fresh(m.id, s.lang, s.a11y, s.targetDevice)); }}><span className="intent-icon">{m.icon}</span><span><strong>{m.title}</strong><span className="intent-desc">{m.desc}</span></span></button>)}</div></fieldset>
+        : <p className="landing-mode"><span>{t("Making:")} <b>{t(INTENT_MODES[0].title)}</b></span><a href="?modes=all">{t("Other document types")}</a></p>}
+      <details className="more-options" open={s.a11y !== "standard"}><summary>{t("More options: phone or computer app, large text, typing instead of speaking")}</summary>
+        <fieldset className="choice-group"><legend>{t("The app should be built for")}</legend><div className="modes">{[["desktop", "💻 ", "Laptop / Desktop Webpage"], ["mobile", "📱 ", "Mobile App"]].map(([c, icon, label]) => <button aria-pressed={s.targetDevice === c} className={"mode" + (s.targetDevice === c ? " on" : "")} key={c} onClick={() => patch({ targetDevice: c })}>{icon + t(label)}</button>)}</div></fieldset>
+        <fieldset className="choice-group"><legend>{t("Accessibility")}</legend><div className="modes">{[["standard", "Standard"], ["lowVision", "Low vision"], ["deaf", "Deaf / HoH · type input"]].map(([c, label]) => <button aria-pressed={s.a11y === c} className={"mode" + (s.a11y === c ? " on" : "")} key={c} onClick={() => patch({ a11y: c })}>{t(label)}</button>)}</div></fieldset>
       </details>
     </>}
 
     {s.phase === "record" && <>
-      <h1>Speak in {langLabel}</h1>
-      <p className="lead">Say what the app or process should do, in your own words. If more than one person talks, tap who is speaking first.</p>
-      <section className={"card speak-stage" + (recorder.recording ? " is-recording" : "")} aria-label="Recording">
-        <fieldset className="choice-group speakers"><legend><T lang={s.lang} k="who_speaks" en="Who is speaking?" /></legend><div className="chips">
-          {s.speakers.map(name => <button key={name} aria-pressed={s.speaker === name} className={"chip" + (s.speaker === name ? " on" : "")} disabled={recorder.recording} onClick={() => patch({ speaker: name })}>{name}</button>)}
-          <form className="add-speaker" onSubmit={e => { e.preventDefault(); addSpeaker(e.currentTarget.speaker.value); e.currentTarget.reset(); }}><input name="speaker" aria-label="Add speaker" placeholder="Add a person (e.g. Manager)" /><button className="btn btn-ghost">Add</button></form>
+      <h1>{t("Speak in any language")}</h1>
+      <p className="lead">{t("Say what the app or process should do, in your own words. Mixing languages is fine. If more than one person talks, tap who is speaking first.")}</p>
+      <section className={"card speak-stage" + (recorder.recording ? " is-recording" : "")} aria-label={t("Recording")}>
+        <fieldset className="choice-group speakers"><legend>{t("Who is speaking?")}</legend><div className="chips">
+          {s.speakers.map(name => <button key={name} aria-pressed={s.speaker === name} className={"chip" + (s.speaker === name ? " on" : "")} disabled={recorder.recording} onClick={() => patch({ speaker: name })}>{t(name)}</button>)}
+          <form className="add-speaker" onSubmit={e => { e.preventDefault(); addSpeaker(e.currentTarget.speaker.value); e.currentTarget.reset(); }}><input name="speaker" aria-label={t("Add speaker")} placeholder={t("Add a person (e.g. Manager)")} /><button className="btn btn-ghost">{t("Add")}</button></form>
         </div></fieldset>
         {s.a11y !== "deaf" && <div className="mic-row">
-          <button className={"mic-btn" + (recorder.recording ? " on" : "")} aria-label={recorder.recording ? "Stop recording" : "Record microphone"}
+          <button className={"mic-btn" + (recorder.recording ? " on" : "")} aria-label={recorder.recording ? t("Stop recording") : t("Record microphone")}
             disabled={busy || (!recorder.recording && recorder.processing > 0)}
             onClick={recorder.recording ? recorder.stop : () => { replaceTranscript(s.demo ? "" : s.tx); setError(""); recorder.start(); }}>
             <span aria-hidden="true">{recorder.recording ? "■" : "🎙"}</span></button>
           <div className="mic-status"><Wave active={recorder.recording} />
-            <p role="status">{recorder.recording ? `🔴 Listening to ${s.speaker}… ` + tr(s.lang, "tap_to_stop") : recorder.processing ? "" : tr(s.lang, "tap_to_speak") + ` (${s.speaker})`}{recorder.processing ? "✍️ Writing down what you said…" : ""}</p>
-            <p className="mic-hint">Speak normally, as long as you like. Numbers and names are written exactly as you say them. <T lang={s.lang} k="kept_safe" /></p></div>
+            <p role="status">{recorder.recording ? "🔴 " + t("Listening to {name}… Tap again when you finish.", { name: t(s.speaker) }) : recorder.processing ? "✍️ " + t("Writing down what you said…") : t("Tap the button and speak ({name})", { name: t(s.speaker) })}</p>
+            {heardLabel && heardLabel !== langLabel && <p className="heard-note">{t("Heard: {language}", { language: heardLabel })}</p>}
+            <p className="mic-hint">{t("Speak normally, as long as you like, in any language. Numbers and names are written exactly as you say them. Your voice recording is kept safely as proof.")}</p></div>
         </div>}
         {uploading && <p role="status" className="agent-thinking">⏳ {uploading}</p>}
-        {romanLines && !uploading && <p className="rename-row"><span>Typed in Roman script?</span><button className="btn btn-ghost" disabled={locked} onClick={toNativeScript}>Convert to {langLabel} script (Sarvam)</button></p>}
+        {romanLines && !uploading && <p className="rename-row"><span>{t("Typed in Roman script?")}</span><button className="btn btn-ghost" disabled={locked} onClick={toNativeScript}>{t("Convert to {language} script (Sarvam)", { language: langLabel })}</button></p>}
         {s.evidence.some(e => e.uploaded) && <div className="rename-row">
-          <span>Voices named in the order they were heard. Wrong? Rename:</span>
+          <span>{t("Voices named in the order they were heard. Wrong? Rename:")}</span>
           {s.speakers.map(n => <form key={n} className="add-speaker" onSubmit={e => { e.preventDefault(); renameSpeaker(n, e.currentTarget.name_input.value); e.currentTarget.reset(); }}>
-            <input name="name_input" aria-label={"Rename " + n} placeholder={n + " → …"} /><button className="btn btn-ghost">Rename</button></form>)}
+            <input name="name_input" aria-label={t("Rename {name}", { name: n })} placeholder={n + " → …"} /><button className="btn btn-ghost">{t("Rename")}</button></form>)}
         </div>}
-        {transcriptLines.length > 0 && <ol className="feed" aria-label="What was said">{transcriptLines.map((l, i) => <li key={i} className={"feed-line" + (l.speaker ? " spk-" + (Math.max(0, s.speakers.indexOf(l.speaker)) % 4) : "")}>
-          {l.speaker && <span className="speaker-chip">{l.speaker}</span>}<span lang={s.lang === "english" ? "en" : undefined}>{l.text}</span></li>)}</ol>}
+        {transcriptLines.length > 0 && <ol className="feed" aria-label={t("What was said")}>{transcriptLines.map((l, i) => <li key={i} className={"feed-line" + (l.speaker ? " spk-" + (Math.max(0, s.speakers.indexOf(l.speaker)) % 4) : "")}>
+          {l.speaker && <span className="speaker-chip">{t(l.speaker)}</span>}<span>{l.text}</span></li>)}</ol>}
         <details className="tx-edit" open={txOpen} onToggle={e => setTxOpen(e.currentTarget.open)}>
-          <summary>{s.tx.trim() ? "Edit the words" : "Type or paste the words instead"}</summary>
-          <label htmlFor="transcript-input">Transcript</label><textarea id="transcript-input" className="transcript" value={s.tx} disabled={recorder.requesting || recorder.recording || recorder.processing > 0 || !!uploading} placeholder="Type or paste the speaker's words, or paste a WhatsApp chat export. Start a line with [Name] to mark who said it." onChange={e => replaceTranscript(e.target.value)} />
+          <summary>{s.tx.trim() ? t("Edit the words") : t("Type or paste the words instead")}</summary>
+          <label htmlFor="transcript-input">{t("Transcript")}</label><textarea id="transcript-input" className="transcript" value={s.tx} disabled={recorder.requesting || recorder.recording || recorder.processing > 0 || !!uploading} placeholder={t("Type or paste the speaker's words, or paste a WhatsApp chat export. Start a line with [Name] to mark who said it.")} onChange={e => replaceTranscript(e.target.value)} />
         </details>
       </section>
       <MetadataForm mode={s.mode} metadata={s.metadata} onChange={metadata => invalidate({ metadata })} />
-      <button className="btn btn-primary btn-full btn-next" disabled={!s.tx.trim() || locked} onClick={startInterview}><T lang={s.lang} k="next" en="Next: agent checks for gaps →" /></button>
-      {!s.tx.trim() && <p className="source-note next-hint">The Next button turns on once something has been said or typed.</p>}
-      <details className="more-options other-ways"><summary>Other ways: upload a recording, a photo of notes, or try a sample</summary>
+      <button className="btn btn-primary btn-full btn-next" disabled={!s.tx.trim() || locked} onClick={startInterview}>{t("Next: agent checks for gaps →")}</button>
+      {!s.tx.trim() && <p className="source-note next-hint">{t("The Next button turns on once something has been said or typed.")}</p>}
+      <details className="more-options other-ways"><summary>{t("Other ways: upload a recording, a photo of notes, or try a sample")}</summary>
         <div className="import-row">
-          <label className={"btn btn-ghost import-btn" + (locked || uploading ? " disabled" : "")}>📼 <T lang={s.lang} k="upload_recording" en="Upload a recorded meeting" />
+          <label className={"btn btn-ghost import-btn" + (locked || uploading ? " disabled" : "")}>📼 {t("Upload a recorded meeting")}
             <input type="file" accept="audio/*,video/mp4,.m4a,.mp3,.wav,.ogg,.webm" disabled={locked || !!uploading} onChange={e => { importMeeting(e.target.files?.[0]); e.target.value = ""; }} /></label>
-          <label className={"btn btn-ghost import-btn" + (locked || uploading ? " disabled" : "")}>📝 <T lang={s.lang} k="notes_photo" en="Photo or PDF of notes" />
+          <label className={"btn btn-ghost import-btn" + (locked || uploading ? " disabled" : "")}>📝 {t("Photo or PDF of notes")}
             <input type="file" accept="image/*,application/pdf" disabled={locked || !!uploading} onChange={e => { importNotes(e.target.files?.[0]); e.target.value = ""; }} /></label>
-          <span className="import-hint">Vaani tells the speakers in a recording apart and can read handwritten notes.</span>
+          <span className="import-hint">{t("Vaani tells the speakers in a recording apart and can read handwritten notes.")}</span>
         </div>
         <div className="actions small-actions">
-          {s.mode === "business" && MEETING.transcript[s.lang] && <button className="btn btn-ghost" disabled={locked} onClick={useMeetingDemo}>Use 2-speaker meeting demo</button>}
-          <button className="btn btn-ghost" disabled={locked} onClick={() => { setError(""); invalidate({ tx: api.demoTranscript(s.lang, s.mode), demo: true, rules: [], evidence: [], answers: [], gaps: null, domain: MODE_DOMAIN[s.mode], metadata: { title: "Demo · " + INTENT_MODES.find(m => m.id === s.mode).title, reviewer: "Demo reviewer" } }); }}>Use demo</button>
-          <button className="btn btn-ghost" disabled={!s.tx.trim() || locked} onClick={() => patch({ phase: "extract" })}>Enter rules manually</button></div>
+          {s.mode === "business" && MEETING.transcript[s.lang] && <button className="btn btn-ghost" disabled={locked} onClick={useMeetingDemo}>{t("Use 2-speaker meeting demo")}</button>}
+          <button className="btn btn-ghost" disabled={locked} onClick={() => { setError(""); invalidate({ tx: api.demoTranscript(s.lang, s.mode), demo: true, rules: [], evidence: [], answers: [], gaps: null, domain: MODE_DOMAIN[s.mode], metadata: { title: "Demo · " + INTENT_MODES.find(m => m.id === s.mode).title, reviewer: "Demo reviewer" } }); }}>{t("Use demo")}</button>
+          <button className="btn btn-ghost" disabled={!s.tx.trim() || locked} onClick={() => patch({ phase: "extract" })}>{t("Enter rules manually")}</button></div>
       </details>
-      {s.demo && <p className="demo-banner">Sample transcript selected. No original speaker audio is supplied.</p>}
-      {s.evidence.map(e => <SourceAudio key={e.id} evidence={e} caption={(e.speaker ? e.speaker + " · " : "") + "Original recording · full segment"} />)}
+      {s.demo && <p className="demo-banner">{t("Sample transcript selected. No original speaker audio is supplied.")}</p>}
+      {s.evidence.map(e => <SourceAudio key={e.id} evidence={e} caption={(e.speaker ? t(e.speaker) + " · " : "") + t("Original recording · full segment")} />)}
     </>}
 
     {s.phase === "interview" && <>
-      <h1>The agent's questions</h1><p>A complete document needs 8 things. The ones you already covered are ticked. Answer only the questions still open, or skip them.</p>
+      <h1>{t("The agent's questions")}</h1><p>{t("A complete document needs 8 things. The ones you already covered are ticked. Answer only the questions still open, or skip them.")}</p>
       <Interview gaps={s.gaps} busy={busy} rechecking={rechecking} lang={s.lang} langLabel={langLabel} a11y={s.a11y} sarvamVoice={sarvamVoice} recorder={recorder} demo={s.demo}
         draft={s.draftAnswer} onDraft={draftAnswer => patch({ draftAnswer })} skipped={s.skipped} onSave={saveAnswer}
         onSkip={key => patch({ skipped: [...new Set([...s.skipped, key])], draftAnswer: "" })} onRetry={() => runGaps(s.tx, s.answers.map(a => a.key))}
@@ -530,51 +538,51 @@ function Workspace() {
     </>}
 
     {s.phase === "extract" && <>
-      <h1><T lang={s.lang} k="check_heading" en="Check what Vaani understood" /></h1><p>Each point below is written from your own words. Tap <b>Fix this</b> if something is wrong, or <b>Not needed</b> to remove it. Then approve.</p>
+      <h1>{t("Check what Vaani understood")}</h1><p>{t("Each point below is written from your own words. Tap “Fix this” if something is wrong, or “Not needed” to remove it. Then approve.")}</p>
       {visibleConflicts.map(c => <ConflictCard key={c.rule_ids.join("-")} conflict={c} rules={s.rules} evidence={s.evidence}
         onKeep={(keep, drop) => updateRules(s.rules.filter(r => r.id !== drop))}
         onLater={() => patch({ conflicts: s.conflicts.map(x => x === c ? { ...x, deferred: true } : x) })} />)}
       <VerifierSummary rules={s.rules} checks={checks} rejected={s.rejected} brain={s.extractBrain} />
       {!!s.rules.length && <section className="card fast-approve" aria-label="Fast approval">
-        <div><h2><T lang={s.lang} k="approve_all" /></h2><p className="source-note">{autoOk.length === s.rules.length ? `All ${s.rules.length} points passed the check. Approve them in one step.` : !autoOk.length ? `Every point needs a quick look from you (a number to confirm or a disagreement). Check them one by one.` : `${autoOk.length} of ${s.rules.length} points passed the check and can be approved in one step. The other ${s.rules.length - autoOk.length} need a quick look from you.`} The document starts building right away.</p></div>
-        <label>Reviewer name<input value={s.metadata.reviewer ?? (s.metadata.owner || s.speakers[0] || "")} placeholder="Your name" onChange={e => patch({ metadata: { ...s.metadata, reviewer: e.target.value }, published: null })} /></label>
+        <div><h2>{t("Approve the checked points")}</h2><p className="source-note">{autoOk.length === s.rules.length ? t("All {n} points passed the check. Approve them in one step.", { n: s.rules.length }) : !autoOk.length ? t("Every point needs a quick look from you (a number to confirm or a disagreement). Check them one by one.") : t("{ok} of {n} points passed the check and can be approved in one step. The other {left} need a quick look from you.", { ok: autoOk.length, n: s.rules.length, left: s.rules.length - autoOk.length })} {t("The document starts building right away.")}</p></div>
+        <label>{t("Reviewer name")}<input value={s.metadata.reviewer ?? (s.metadata.owner || s.speakers[0] || "")} placeholder={t("Your name")} onChange={e => patch({ metadata: { ...s.metadata, reviewer: e.target.value }, published: null })} /></label>
         <div className="fast-buttons">
-          {!!autoOk.length && <button className="btn btn-ok" disabled={busy} onClick={() => startReview(true)}>Approve {autoOk.length} verified{s.rules.length - autoOk.length ? ` · review ${s.rules.length - autoOk.length} flagged` : ""} →</button>}
-          <button className={"btn " + (autoOk.length ? "btn-ghost" : "btn-ok")} disabled={busy} onClick={() => startReview(false)}><T lang={s.lang} k="one_by_one" en="Check one by one" /></button>
+          {!!autoOk.length && <button className="btn btn-ok" disabled={busy} onClick={() => startReview(true)}>{s.rules.length - autoOk.length ? t("Approve {ok} verified · review {left} flagged →", { ok: autoOk.length, left: s.rules.length - autoOk.length }) : t("Approve {ok} verified →", { ok: autoOk.length })}</button>}
+          <button className={"btn " + (autoOk.length ? "btn-ghost" : "btn-ok")} disabled={busy} onClick={() => startReview(false)}>{t("Check one by one")}</button>
         </div>
       </section>}
-      {!!s.reviewNotes.length && <aside className="notice"><h2>Review notes</h2><ul>{s.reviewNotes.map((n, i) => <li key={i}>{n}</li>)}</ul></aside>}
-      {!!s.rules.length && <div className="view-toggle" role="group" aria-label="Review view">
-        <button className={"chip" + (reviewView === "owner" ? " on" : "")} aria-pressed={reviewView === "owner"} onClick={() => setReviewView("owner")}>Owner view</button>
-        <button className={"chip" + (reviewView === "vendor" ? " on" : "")} aria-pressed={reviewView === "vendor"} onClick={() => setReviewView("vendor")}>Vendor view (edit everything)</button>
-        <span className="source-note">Owner view is the simple one. Vendor view shows every field for the software team.</span></div>}
+      {!!s.reviewNotes.length && <aside className="notice"><h2>{t("Review notes")}</h2><ul>{s.reviewNotes.map((n, i) => <li key={i}>{n}</li>)}</ul></aside>}
+      {!!s.rules.length && <div className="view-toggle" role="group" aria-label={t("Review view")}>
+        <button className={"chip" + (reviewView === "owner" ? " on" : "")} aria-pressed={reviewView === "owner"} onClick={() => setReviewView("owner")}>{t("Owner view")}</button>
+        <button className={"chip" + (reviewView === "vendor" ? " on" : "")} aria-pressed={reviewView === "vendor"} onClick={() => setReviewView("vendor")}>{t("Vendor view (edit everything)")}</button>
+        <span className="source-note">{t("Owner view is the simple one. Vendor view shows every field for the software team.")}</span></div>}
       {s.rules.map((r, i) => (reviewView === "vendor" || editing.includes(r.id) || !r.title)
         ? <RuleEditor key={r.id} rule={r} check={checks[i]} evidence={s.evidence} onChange={next => updateRules(s.rules.map(v => v.id === r.id ? next : v))} onDelete={() => updateRules(s.rules.filter(v => v.id !== r.id))} />
         : <article key={r.id} className={"rule owner-card rule-" + (checks[i]?.status || "none")}>
-            <div className="rh"><h3>{r.title}</h3>{r.speaker && <span className="speaker-chip">{r.speaker}</span>}</div>
-            <p className="plain-rule">{plainRule(r)}</p>
+            <div className="rh"><h3>{r.title}</h3>{r.speaker && <span className="speaker-chip">{t(r.speaker)}</span>}</div>
+            <p className="plain-rule">{plainRule(r, t)}</p>
             <VerifyBadge check={checks[i]} />
             {r.source_quote && <blockquote>{r.source_quote}</blockquote>}
-            <SourceAudio evidence={s.evidence.find(e => e.id === r.evidence_id)} start={r.start} end={r.end} caption={r.start != null ? `🔊 Original voice · ${r.start}s–${r.end}s` : undefined} />
-            <div className="actions owner-actions"><button className="btn btn-ghost" onClick={() => setEditing(ids => [...ids, r.id])}>Fix this</button><button className="btn btn-ghost" onClick={() => updateRules(s.rules.filter(v => v.id !== r.id))}>Not needed</button></div>
+            <SourceAudio evidence={s.evidence.find(e => e.id === r.evidence_id)} start={r.start} end={r.end} caption={r.start != null ? "🔊 " + t("Original voice · {start}s–{end}s", { start: r.start, end: r.end }) : undefined} />
+            <div className="actions owner-actions"><button className="btn btn-ghost" onClick={() => setEditing(ids => [...ids, r.id])}>{t("Fix this")}</button><button className="btn btn-ghost" onClick={() => updateRules(s.rules.filter(v => v.id !== r.id))}>{t("Not needed")}</button></div>
           </article>)}
-      <div className="actions"><button className="btn btn-ghost" disabled={busy} onClick={() => { const id = crypto.randomUUID(); set(p => ({ ...p, editing: [...(p.editing || []), id] })); updateRules([...s.rules, { id, title: "", condition: "", action: "", exception: null, confidence: "MEDIUM", type: "requirement", source_quote: "", numbers: [], speaker: s.speaker, evidence_id: null, start: null, end: null }]); }}>Add requirement</button>
-        <button className="btn btn-primary" disabled={busy || !s.rules.length} onClick={() => startReview(false)}>Review and approve →</button></div>
-      {s.rules.length > 3 && <p className="source-note">The approve buttons are also at the top of this page.</p>}
+      <div className="actions"><button className="btn btn-ghost" disabled={busy} onClick={() => { const id = crypto.randomUUID(); set(p => ({ ...p, editing: [...(p.editing || []), id] })); updateRules([...s.rules, { id, title: "", condition: "", action: "", exception: null, confidence: "MEDIUM", type: "requirement", source_quote: "", numbers: [], speaker: s.speaker, evidence_id: null, start: null, end: null }]); }}>{t("Add requirement")}</button>
+        <button className="btn btn-primary" disabled={busy || !s.rules.length} onClick={() => startReview(false)}>{t("Review and approve →")}</button></div>
+      {s.rules.length > 3 && <p className="source-note">{t("The approve buttons are also at the top of this page.")}</p>}
     </>}
 
-    {s.phase === "signoff" && reviewRule && <><h1><T lang={s.lang} k="approve_heading" en="Approve each point" /></h1><p>Point {s.soIdx + 1} of {queueIds.length}{approved.length && s.queue.length < s.rules.length ? ` (${s.rules.length - s.queue.length} checked points already approved)` : ""}. Listen if you like, then tap Approve or Skip.</p><progress aria-label="Review progress" max={queueIds.length} value={s.soIdx} />
-      {pending.some(k => k.startsWith("draft:") || k.startsWith("app:")) && <p className="source-note prefetch-note">The BRD and the app are already being prepared in the background.</p>}
-      <label>Reviewer name<input value={s.metadata.reviewer || ""} placeholder="Your name" onChange={e => patch({ metadata: { ...s.metadata, reviewer: e.target.value }, published: null })} /></label>
-      <div className="actions decide-top"><button className="btn btn-ok" onClick={() => decide(true)}>{["needs_confirmation", "unsupported_number"].includes(reviewCheck?.status) ? "Approve: I confirm the numbers" : "Approve requirement"}</button><button className="btn btn-ghost" onClick={() => decide(false)}>Skip requirement</button></div>
+    {s.phase === "signoff" && reviewRule && <><h1>{t("Approve each point")}</h1><p>{t("Point {n} of {total}.", { n: s.soIdx + 1, total: queueIds.length })}{approved.length && s.queue.length < s.rules.length ? " " + t("({n} checked points already approved)", { n: s.rules.length - s.queue.length }) : ""} {t("Listen if you like, then tap Approve or Skip.")}</p><progress aria-label={t("Review progress")} max={queueIds.length} value={s.soIdx} />
+      {pending.some(k => k.startsWith("draft:") || k.startsWith("app:")) && <p className="source-note prefetch-note">{t("The BRD and the app are already being prepared in the background.")}</p>}
+      <label>{t("Reviewer name")}<input value={s.metadata.reviewer || ""} placeholder={t("Your name")} onChange={e => patch({ metadata: { ...s.metadata, reviewer: e.target.value }, published: null })} /></label>
+      <div className="actions decide-top"><button className="btn btn-ok" onClick={() => decide(true)}>{["needs_confirmation", "unsupported_number"].includes(reviewCheck?.status) ? t("Approve: I confirm the numbers") : t("Approve requirement")}</button><button className="btn btn-ghost" onClick={() => decide(false)}>{t("Skip requirement")}</button></div>
       <RuleCard r={reviewRule} check={reviewCheck} lang={s.lang} evidence={s.evidence} a11y={s.a11y} sarvamVoice={sarvamVoice} onSarvamUsed={markUsed} />
       <div className="actions">
         {s.a11y !== "deaf" && <button className={"btn " + (recorder.recording ? "btn-rec" : "btn-ghost")} disabled={!recorder.recording && recorder.processing > 0} onClick={recorder.recording ? recorder.stop : listenForDecision}>
-          🎙 {recorder.recording ? "Listening… say haan or nahi" : recorder.processing ? "Sarvam is listening…" : "Or say haan / nahi out loud"}</button>}
+          🎙 {recorder.recording ? t("Listening… say haan or nahi") : recorder.processing ? t("Listening…") : t("Or say haan / nahi out loud")}</button>}
         {s.voiceNote && <span role="status" className="source-note">{s.voiceNote}</span>}</div>
-      <p className="source-note">Your approval and the time are saved with the document (this is not a legal signature). After the last point you get the full document, ready to download as PDF or Word.</p></>}
+      <p className="source-note">{t("Your approval and the time are saved with the document (this is not a legal signature). After the last point you get the full document, ready to download.")}</p></>}
 
-    {s.phase === "brd" && <BrdView brd={brd} appHtml={currentApp?.html || templateApp} appLabel={currentApp ? appLabel : "Requirement simulator (the AI app is still being built)"} appNote={currentApp?.note}
+    {s.phase === "brd" && <BrdView brd={brd} appHtml={currentApp?.html || templateApp} appLabel={currentApp ? appLabel : t("Requirement simulator (the AI app is still being built)")} appNote={currentApp?.note}
       evidence={s.evidence} langs={LANGS} lang={s.lang} reset={reset} widgets={s.widgets} onWidgets={widgets => patch({ widgets })} metadata={metadata}
       ai={{ busy: draftPending ? "draft" : appPending ? "app" : "", error: s.aiErrorKey === approvedKey ? s.aiError : "", stats: aiCurrent?.stats }}
       onRedraft={() => patch({ ai: null, aiError: "", aiErrorKey: null, docLang: "english", translations: null, trCache: {} })}
@@ -584,5 +592,5 @@ function Workspace() {
       shareUrl={s.published?.preview_url || s.published?.url} share={<SharePanel published={s.published} onPublish={publish} busy={busy} mode={s.mode} />} targetDevice={s.targetDevice} />}
     <HelpBot phase={s.phase} lang={s.lang} langLabel={langLabel} sarvamVoice={sarvamVoice} a11y={s.a11y} onSarvamUsed={markUsed}
       counts={{ requirements: s.rules.length, approved: approved.length, speakers: s.speakers.length, completeness: s.gaps?.completeness ?? 0, conflicts: visibleConflicts.length }} />
-  </main>;
+  </main></LangContext.Provider>;
 }

@@ -42,9 +42,40 @@ class SarvamV4Tests(unittest.TestCase):
              patch("services.sarvam.httpx.AsyncClient", return_value=fake):
             asyncio.run(sarvam.transcribe(b"audio", "kannada", "a.webm", "audio/webm", keyterms=["Grade-B", "Grade-B", " ", "x", "ಏಲಕ್ಕಿ"]))
         sent = fake.post.call_args.kwargs["data"]
-        self.assertEqual(sent["language_code"], "kn-IN")
+        self.assertEqual(sent["language_code"], "unknown")  # auto-detect: the UI language does not decide what was spoken
         self.assertEqual(sent["mode"], "codemix")
         self.assertEqual(json.loads(sent["keyterms"]), ["Grade-B", "ಏಲಕ್ಕಿ"])  # deduplicated, blanks and 1-char terms dropped
+
+    def test_speech_in_another_language_is_transcribed_in_that_language(self):
+        fake = fake_client({"transcript": "எனக்கு ஒரு கடை இருக்கு", "language_code": "ta-IN"})
+        with patch.object(config, "SARVAM_STT_LANGUAGE", "auto"), patch("services.sarvam.httpx.AsyncClient", return_value=fake):
+            result = asyncio.run(sarvam.transcribe(b"audio", "hindi"))
+        self.assertEqual(fake.post.call_args.kwargs["data"]["language_code"], "unknown")
+        self.assertEqual(result["language_heard"], "tamil")
+        self.assertEqual(result["transcript"], "எனக்கு ஒரு கடை இருக்கு")
+
+    def test_auto_detect_rejected_falls_back_to_the_chosen_language(self):
+        import httpx
+        req = httpx.Request("POST", "https://api.sarvam.ai/speech-to-text")
+        fake = fake_client({"transcript": "x"})
+        fake.post.side_effect = [httpx.Response(400, json={"error": {"code": "invalid_request_error"}}, request=req),
+                                 httpx.Response(200, json={"transcript": "मुझे app चाहिए"}, request=req)]
+        with patch.object(config, "SARVAM_STT_LANGUAGE", "auto"), patch("services.sarvam.httpx.AsyncClient", return_value=fake):
+            result = asyncio.run(sarvam.transcribe(b"audio", "hindi"))
+        self.assertEqual(fake.post.call_args.kwargs["data"]["language_code"], "hi-IN")
+        self.assertEqual(result["transcript"], "मुझे app चाहिए")
+
+    def test_chosen_language_mode_forces_the_ui_language(self):
+        fake = fake_client({"transcript": "x"})
+        with patch.object(config, "SARVAM_STT_LANGUAGE", "chosen"), patch("services.sarvam.httpx.AsyncClient", return_value=fake):
+            asyncio.run(sarvam.transcribe(b"audio", "kannada"))
+        self.assertEqual(fake.post.call_args.kwargs["data"]["language_code"], "kn-IN")
+
+    def test_unexpected_sarvam_error_raises_instead_of_recursing(self):
+        import httpx
+        r = httpx.Response(500, json={"error": {"code": "internal"}}, request=httpx.Request("POST", "https://api.sarvam.ai/x"))
+        with self.assertRaises(httpx.HTTPStatusError):
+            sarvam._check(r)
 
     def test_saaras_v3_never_receives_v4_only_fields(self):
         fake = fake_client({"transcript": "words"})

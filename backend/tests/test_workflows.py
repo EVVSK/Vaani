@@ -204,7 +204,7 @@ class WorkflowTests(unittest.TestCase):
             result = asyncio.run(sarvam.transcribe(b"original", "bengali", "source.ogg", "audio/ogg"))
             self.assertEqual(result["transcript"], "source words")
             self.assertEqual(fake.post.call_args.kwargs["files"]["file"], ("source.ogg", b"original", "audio/ogg"))
-            self.assertEqual(fake.post.call_args.kwargs["data"]["language_code"], "bn-IN")
+            self.assertIn(fake.post.call_args.kwargs["data"]["language_code"], ("unknown", "bn-IN"))  # auto-detect by default
 
 if __name__ == "__main__":
     unittest.main()

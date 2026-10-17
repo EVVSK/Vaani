@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { api, playClips } from "../api/client.js";
+import { useT } from "../data/ui.jsx";
 
 // The in-app guide: a small panel that answers "what do I do now?" for the current step, in the user's language.
 // Deterministic answers come from the server even without AI; with AI configured, Sarvam 105B answers the question.
 export default function HelpBot({ phase, lang, langLabel, counts, sarvamVoice, a11y, onSarvamUsed }) {
+  const t = useT();
   const [open, setOpen] = useState(false), [messages, setMessages] = useState([]), [input, setInput] = useState("");
   const [busy, setBusy] = useState(false), [suggestions, setSuggestions] = useState([]), [speaking, setSpeaking] = useState(false);
   const stop = useRef(null), list = useRef(null);
@@ -38,17 +40,17 @@ export default function HelpBot({ phase, lang, langLabel, counts, sarvamVoice, a
     } catch { setSpeaking(false); }
   };
   return <div className={"helpbot" + (open ? " open" : "")}>
-    {!open && <button className="help-fab" onClick={() => setOpen(true)} aria-label="Open the guide">? Help</button>}
-    {open && <section className="help-panel" aria-label="Guide">
-      <header><strong>Guide</strong><span className="source-note">answers in {langLabel}</span><button className="btn-link" onClick={() => { stop.current?.(); setOpen(false); }} aria-label="Close the guide">Close</button></header>
+    {!open && <button className="help-fab" onClick={() => setOpen(true)} aria-label={t("Open the guide")}>? {t("Help")}</button>}
+    {open && <section className="help-panel" aria-label={t("Guide")}>
+      <header><strong>{t("Guide")}</strong><span className="source-note">{t("answers in {language}", { language: langLabel })}</span><button className="btn-link" onClick={() => { stop.current?.(); setOpen(false); }} aria-label={t("Close the guide")}>{t("Close")}</button></header>
       <div className="help-list" ref={list}>
         {messages.map((m, i) => <p key={i} className={"help-msg help-" + m.role}>{m.text}{m.brain && m.brain !== "guide" && <small> · {m.brain}</small>}</p>)}
         {busy && <p className="help-msg help-guide">…</p>}
       </div>
       <div className="help-suggest">{suggestions.map(s => <button key={s} className="chip" disabled={busy} onClick={() => ask(s)}>{s}</button>)}</div>
       <form className="help-form" onSubmit={e => { e.preventDefault(); ask(input); }}>
-        <input id="help-input" value={input} placeholder="Ask anything about this step…" aria-label="Ask the guide" onChange={e => setInput(e.target.value)} disabled={busy} />
-        <button className="btn btn-primary" disabled={busy || !input.trim()}>Ask</button>
+        <input id="help-input" value={input} placeholder={t("Ask anything about this step…")} aria-label={t("Ask the guide")} onChange={e => setInput(e.target.value)} disabled={busy} />
+        <button className="btn btn-primary" disabled={busy || !input.trim()}>{t("Ask")}</button>
         {a11y !== "deaf" && sarvamVoice && <button type="button" className="btn btn-ghost" disabled={speaking || !messages.some(m => m.role === "guide")} onClick={speakLast}>🔊</button>}
       </form>
     </section>}

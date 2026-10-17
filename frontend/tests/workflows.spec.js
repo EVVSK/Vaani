@@ -2,6 +2,10 @@ import { test, expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import path from "node:path";
+import { readFileSync } from "node:fs";
+// UI labels as a Hindi user sees them (the same file the app uses).
+const UI = JSON.parse(readFileSync(new URL("../../shared/ui_strings.json", import.meta.url), "utf-8"));
+const H = en => UI.hindi?.[en] || en;
 const AUDIT = process.env.PW_AUDIT_DIR || "test-output";
 
 // The test backend runs with USE_REAL_LLM=false and USE_REAL_SARVAM=false: every AI/Sarvam path must degrade honestly.
@@ -10,19 +14,19 @@ async function start(page, mode = "business", lang = "English") {
   await page.goto("/?modes=all");  // the landing page shows only the BRD flow unless ?modes=all
   await page.getByRole("button", { name: new RegExp(MODES[mode].replace(/[()]/g, "\\$&")) }).click();
   await page.getByRole("button", { name: lang, exact: true }).click();
-  await page.getByRole("button", { name: "Start capturing" }).click();
+  await page.locator(".btn-start").click();  // its label is in the chosen language
 }
-async function toReview(page) {
-  await page.getByRole("button", { name: /Next: agent checks for gaps/ }).click();
-  await expect(page.getByRole("heading", { name: "The agent's questions" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Extract requirements →" })).toBeEnabled();
-  await page.getByRole("button", { name: "Extract requirements →" }).click();
-  await expect(page.getByRole("button", { name: "Review and approve" })).toBeEnabled();
-  await vendorView(page);
+async function toReview(page, L = en => en) {
+  await page.getByRole("button", { name: L("Next: agent checks for gaps →") }).click();
+  await expect(page.getByRole("heading", { name: L("The agent's questions") })).toBeVisible();
+  await expect(page.getByRole("button", { name: L("Extract requirements →") })).toBeEnabled();
+  await page.getByRole("button", { name: L("Extract requirements →") }).click();
+  await expect(page.getByRole("button", { name: L("Review and approve →") })).toBeEnabled();
+  await vendorView(page, L);
 }
 // The Review step opens in the owner's read-only view; edits in these tests need the vendor view.
-async function vendorView(page) {
-  const toggle = page.getByRole("button", { name: /Vendor view/ });
+async function vendorView(page, L = en => en) {
+  const toggle = page.getByRole("button", { name: L("Vendor view (edit everything)") });
   if (await toggle.count()) await toggle.click();
 }
 async function draft(page, mode = "business") {
@@ -136,16 +140,19 @@ test("Meeting demo: agent interview, conflict, verifier, full BRD and exports", 
   await expect(page.getByRole("region", { name: "Download BRD" })).toBeVisible();
   await expect(page.locator(".brd-app-col")).toContainText("· English");
 
-  const md = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Markdown" }).click();
-  const markdown = await readFile(await (await md).path(), "utf-8");
-  expect(markdown).toContain("| FR-01 |");
-  expect(markdown).toContain("Open questions");
-  const csv = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Jira CSV" }).click();
-  const jira = await readFile(await (await csv).path(), "utf-8");
-  expect(jira).toContain('"Summary","Issue Type"');
-  expect(jira).toContain("FR-01");
+  const js = page.waitForEvent("download");
+  await page.getByRole("button", { name: "JSON (.json)" }).click();
+  const data = JSON.parse(await readFile(await (await js).path(), "utf-8"));
+  expect(data.format).toBe("vaani-brd");
+  expect(data.requirements[0].id).toBe("FR-01");
+  expect(data.requirements[0].source_quote.length).toBeGreaterThan(0);
+  expect(data.open_questions.length).toBeGreaterThan(0);
+  const ym = page.waitForEvent("download");
+  await page.getByRole("button", { name: "YAML (.yaml)" }).click();
+  const yamlText = await readFile(await (await ym).path(), "utf-8");
+  expect(yamlText).toContain('format: "vaani-brd"');
+  expect(yamlText).toContain('  - id: "FR-01"');
+  expect(yamlText).toContain("open_questions:");
   const word = page.waitForEvent("download");
   await page.getByRole("button", { name: "Word (.docx)" }).click();
   const docx = await readFile(await (await word).path());
@@ -163,10 +170,14 @@ test("Meeting demo: agent interview, conflict, verifier, full BRD and exports", 
 
 test("Hindi meeting demo keeps Hindi quotes and finds the conflict", async ({ page }) => {
   await start(page, "business", "हिंदी");
-  await page.locator(".other-ways").evaluate(d => { d.open = true; }); await page.getByRole("button", { name: "Use 2-speaker meeting demo" }).click();
-  await toReview(page);
+  // The whole interface is now in Hindi.
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(H("Speak in any language"));
+  await expect(page.locator(".phase-list li").nth(1)).toContainText(H("Speak"));
+  await page.locator(".other-ways").evaluate(d => { d.open = true; }); await page.getByRole("button", { name: H("Use 2-speaker meeting demo") }).click();
+  await toReview(page, H);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(H("Check what Vaani understood"));
   await expect(page.locator(".conflict-card")).toContainText("50 kg");
-  await expect(page.locator(".rule-editor").first().getByLabel("Exact source text")).toHaveValue(/इलायची/);
+  await expect(page.locator(".rule-editor").first().getByLabel(H("Exact source text"))).toHaveValue(/इलायची/);
 });
 
 test("Deaf/HoH typed flow, back navigation, all skipped, and mode reset", async ({ page }) => {
@@ -256,4 +267,20 @@ test("Real MediaRecorder retains original audio and reload restores playback", a
   expect(evidence).toHaveLength(1); expect(evidence[0].sha256).toMatch(/^[a-f0-9]{64}$/); expect(evidence[0].speaker).toBe("Owner");
   expect(await page.getByLabel("Transcript", { exact: true }).inputValue()).toBe("");
   await context.close();
+});
+
+test("Choosing a language switches the whole interface; English is the default", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(".lang-first legend")).toHaveText("Choose your language");
+  await expect(page.getByRole("button", { name: "English", exact: true })).toHaveAttribute("aria-pressed", "true");
+  for (const [label, lang, tag] of [["हिंदी", "hindi", "hi"], ["தமிழ்", "tamil", "ta"], ["తెలుగు", "telugu", "te"]]) {
+    await page.getByRole("button", { name: label, exact: true }).click();
+    await expect(page.locator("html")).toHaveAttribute("lang", tag);
+    await expect(page.locator(".lang-first legend")).toHaveText(UI[lang]["Choose your language"]);
+    await expect(page.locator(".btn-start")).toHaveText(UI[lang]["Start capturing →"]);
+    await expect(page.locator(".phase-list li").first()).toContainText(UI[lang]["Start"]);
+  }
+  await page.locator(".btn-start").click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(UI.telugu["Speak in any language"]);
+  await expect(page.locator(".btn-next")).toHaveText(UI.telugu["Next: agent checks for gaps →"]);
 });

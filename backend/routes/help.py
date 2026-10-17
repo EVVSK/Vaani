@@ -22,16 +22,16 @@ STEPS = {
                 "If two people disagreed, choose whose version to keep. Press Fix this only where something is wrong, then Review and approve."),
     "signoff": ("Approve", "Listen to the original clip, hear the rule read back, then approve or skip. You can also say haan or nahi. "
                 "Your name is already filled in; change it if someone else is approving."),
-    "brd": ("BRD + App", "The document is ready. Switch BRD + app to your language, listen to the summary, download Word or Jira CSV, "
+    "brd": ("BRD + App", "The document is ready. Switch BRD + app to your language, listen to the summary, download PDF, Word, JSON or YAML, "
             "try the app on the right, then publish to get a QR code and a WhatsApp link for the owner."),
 }
 FAQ = [
     (("number", "red", "blocked", "not spoken", "48"), "A red number means nobody said it. Either change it back to what was said, or ask the speaker and record the answer. The verifier never lets an unspoken number into the BRD."),
     (("conflict", "disagree", "owner", "manager", "keep"), "When two speakers gave different values for the same thing, both versions are shown with their voices. Keep one, or Decide later to list it as an open question."),
-    (("language", "hindi", "kannada", "tamil", "translate"), "Pick the language on the Start step. On the BRD step, Switch BRD + app puts the whole document and the app in that language."),
+    (("language", "hindi", "kannada", "tamil", "translate"), "Pick the language at the top of the Start step; the whole tool switches to it. You can speak in any language: the microphone detects it. On the BRD step, Switch BRD + app puts the document and the app in a language."),
     (("upload", "recording", "meeting", "call", "voice note"), "On the Speak step press Upload a recorded meeting. Sarvam separates the speakers; the first voice is named Owner and the second Manager, and you can rename them."),
     (("photo", "notes", "pdf", "handwritten"), "On the Speak step press Photo or PDF of notes. Sarvam reads the page and the lines join the transcript as Notes."),
-    (("download", "pdf", "word", "jira", "export"), "On the BRD step the Download BRD bar has PDF, Word, Markdown and Jira CSV. Jira CSV is always English for the vendor."),
+    (("download", "pdf", "word", "json", "yaml", "export"), "On the BRD step the Download BRD bar has PDF and Word for reading and signing, and JSON and YAML for software teams and tools."),
     (("whatsapp", "qr", "share", "send", "owner"), "On the BRD step press Publish reviewed version. Two QR codes appear: one opens the BRD with the voice clips, one opens WhatsApp with the link."),
     (("vague", "jaldi", "simple", "clarify", "magnifier"), "A magnifier chip marks a vague word such as jaldi or simple, with the question to ask. Answer it so the vendor gets a number, not an adjective."),
     (("voice", "haan", "nahi", "say", "approve by voice"), "On the Approve step press Say haan or nahi to decide, then speak. Haan approves, nahi skips, and the word is recorded with the approval."),
@@ -62,7 +62,7 @@ def suggestions(phase: str) -> list[str]:
         "interview": ["What if I don't know the budget yet?", "Can I answer by voice?", "What happens to skipped questions?"],
         "extract": ["Why is a number red?", "The owner and manager disagree, what now?", "What is a vague term?"],
         "signoff": ["How do I approve by voice?", "Can someone else approve?", "What does a clip play?"],
-        "brd": ["How do I send this to the owner?", "How do I get it in Hindi?", "What is the Jira CSV for?"],
+        "brd": ["How do I send this to the owner?", "How do I get it in Hindi?", "What are JSON and YAML for?"],
     }
     return base.get(phase, base["landing"])
 
