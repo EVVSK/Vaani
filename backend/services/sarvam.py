@@ -43,6 +43,31 @@ def enabled() -> bool:
     return bool(config.USE_REAL_SARVAM and config.SARVAM_API_KEY)
 
 
+class SarvamError(Exception):
+    """A Sarvam failure with a message the user can act on, and the HTTP status the API should return."""
+    def __init__(self, message, status=502):
+        super().__init__(message)
+        self.status = status
+
+
+def _check(r):
+    """Turn Sarvam's documented error responses (error.code / error.message) into actionable messages.
+    Seen live on 17 Oct: 402 insufficient_quota_error (credits used up) and 403 invalid_api_key_error (revoked key)."""
+    if r.status_code < 400:
+        return
+    try:
+        code = (r.json().get("error") or {}).get("code", "")
+    except ValueError:
+        code = ""
+    if r.status_code == 402 or code == "insufficient_quota_error":
+        raise SarvamError("Sarvam credits are used up (insufficient_quota). Top up at dashboard.sarvam.ai, then retry.", 402)
+    if r.status_code == 403 or code == "invalid_api_key_error":
+        raise SarvamError("Sarvam rejected the API key (invalid_api_key). Put a current key from dashboard.sarvam.ai in backend/.env and restart the backend.", 403)
+    if r.status_code == 429:
+        raise SarvamError("Sarvam rate limit reached. Retry in a few seconds.", 429)
+    _check(r)
+
+
 def _headers():
     return {"api-subscription-key": config.SARVAM_API_KEY}
 
@@ -81,7 +106,7 @@ async def transcribe(audio_bytes, lang, filename="recording.webm", content_type=
     async with httpx.AsyncClient(timeout=60) as client:
         r = await client.post(f"{SARVAM_BASE}/speech-to-text", headers=_headers(),
             files={"file": (filename, audio_bytes, content_type)}, data=data)
-        r.raise_for_status()
+        _check(r)
         return r.json()
 
 
@@ -135,7 +160,7 @@ async def synthesize(text, lang, dict_id=None):
                 continue
             r = await client.post(f"{SARVAM_BASE}/text-to-speech", headers=_headers(),
                 json={"text": piece, "language_code": LANG_CODES[lang], "model": config.SARVAM_TTS_MODEL, "speaker": speaker, **({"dict_id": dict_id} if dict_id else {})})
-            r.raise_for_status()
+            _check(r)
             audios = r.json()["audios"]
             cache.put("tts", key, audios)
             clips.extend(audios)
@@ -230,7 +255,7 @@ async def pronunciation_dict(lang, terms):
     return dict_id
 
 
-async def translate(text, target, source="english"):
+async def translate(text, target, source="english", client=None):
     """English -> Indian language with sarvam-translate:v1. Results are cached in memory and on disk."""
     if not text.strip() or target == source:
         return text
@@ -241,14 +266,20 @@ async def translate(text, target, source="english"):
     if hit:
         _translations[key] = hit
         return hit
+    if client is None:
+        async with httpx.AsyncClient(timeout=30) as own:
+            return await translate(text, target, source, own)
     out = []
-    async with httpx.AsyncClient(timeout=60) as client:
-        for piece in split_text(text, TRANSLATE_LIMIT):
+    for piece in split_text(text, TRANSLATE_LIMIT):
+        for attempt in range(4):  # Sarvam rate limits (429) are retried with a growing backoff: 1 s, 2 s, 4 s
             r = await client.post(f"{SARVAM_BASE}/translate", headers=_headers(),
                 json={"input": piece, "source_language_code": LANG_CODES[source], "target_language_code": LANG_CODES[target],
                       "model": config.SARVAM_TRANSLATE_MODEL, "mode": "formal"})
-            r.raise_for_status()
-            out.append(r.json()["translated_text"])
+            if r.status_code != 429 or attempt == 3:
+                break
+            await asyncio.sleep(2 ** attempt)
+        _check(r)
+        out.append(r.json()["translated_text"])
     result = " ".join(out)
     _translations[key] = result
     cache.put("translate", key, result)
@@ -409,3 +440,16 @@ def parse_digitise_zip(data: bytes) -> dict:
 async def digitise_notes(file_bytes, filename, content_type, lang):
     language_code = LANG_CODES.get(lang, "en-IN") if lang else "en-IN"
     return await asyncio.to_thread(_digitise_job, file_bytes, filename or "notes.png", content_type or "image/png", language_code)
+
+
+async def translate_many(texts, target, concurrency=None):
+    """Translate many lines at once on ONE shared connection pool. A new connection per line (TLS handshake each time)
+    made 26 lines take ~12 s; shared, 10 lines in parallel take ~0.9 s (measured 17 Oct). Returns {original: translated}."""
+    unique = [t for t in dict.fromkeys(texts) if t and t.strip()]
+    limit = concurrency or config.TRANSLATE_CONCURRENCY
+    gate = asyncio.Semaphore(limit)  # created per call: safe across event loops
+    async with httpx.AsyncClient(timeout=30, limits=httpx.Limits(max_connections=limit)) as client:
+        async def one(text):
+            async with gate:
+                return text, await translate(text, target, client=client)
+        return dict(await asyncio.gather(*(one(t) for t in unique)))

@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { api, playClips, speak } from "../api/client.js";
+import { T } from "../data/ui.jsx";
 
 const ICON = { covered: "✅", answered: "🗣️", missing: "⬜", skipped: "⏭️" };
 
 // The BRD agent: shows what is already covered (with the exact words), asks for what is missing, by voice.
-export default function Interview({ gaps, busy, lang, langLabel, a11y, sarvamVoice, recorder, draft, onDraft, skipped, onSave, onSkip, onRetry, onContinue, onVoiceUsed, demo, keyterms = [] }) {
+export default function Interview({ gaps, busy, rechecking, lang, langLabel, a11y, sarvamVoice, recorder, draft, onDraft, skipped, onSave, onSkip, onRetry, onContinue, onVoiceUsed, demo, keyterms = [] }) {
   const [voiceMessage, setVoiceMessage] = useState("");
   const [speaking, setSpeaking] = useState(false);
   const [autoAsk, setAutoAsk] = useState(a11y !== "deaf");
@@ -40,7 +41,7 @@ export default function Interview({ gaps, busy, lang, langLabel, a11y, sarvamVoi
   return <section className="interview">
     <div className="meter-card card">
       <div className="meter-head"><div><div className="eyebrow">BRD completeness</div><strong className="meter-pct">{gaps ? pct + "%" : "…"}</strong></div>
-        <p className="source-note">Checked by: {gaps?.brain || "…"}{gaps?.translated_with_sarvam ? " · questions translated with Sarvam Translate" : ""}</p></div>
+        <p className="source-note">Checked by: {gaps?.brain || "…"}{gaps?.translated_with_sarvam ? " · questions translated with Sarvam Translate" : ""}{rechecking ? " · 🔄 re-checking your answer in the background" : ""}</p></div>
       <div className="meter" role="progressbar" aria-label="BRD completeness" aria-valuenow={pct} aria-valuemin="0" aria-valuemax="100"><span style={{ width: pct + "%" }} /></div>
       {gaps?.warning && <p className="notice">{gaps.warning}</p>}
       <ul className="checklist-grid">{items.map(i => <li key={i.key} className={"ck ck-" + i.status}>
@@ -64,16 +65,16 @@ export default function Interview({ gaps, busy, lang, langLabel, a11y, sarvamVoi
       <textarea id="answer" className="transcript answer-box" value={draft} disabled={recording} placeholder="Your answer…" onChange={e => onDraft(e.target.value)} />
       <div className="actions">
         {a11y !== "deaf" && <button className={"btn " + (recorder.recording ? "btn-rec" : "btn-primary")} disabled={!recorder.recording && recorder.processing > 0}
-          onClick={recorder.recording ? recorder.stop : () => { stop.current?.(); recorder.start(); }}>{recorder.recording ? "⏹ Stop answer" : "🎙 Record answer"}</button>}
-        {recorder.processing > 0 && <span role="status">Transcribing with Sarvam…</span>}
+          onClick={recorder.recording ? recorder.stop : () => { stop.current?.(); recorder.start(); }}>{recorder.recording ? "⏹ Stop answer" : <>🎙 <T lang={lang} k="record_answer" en="Record answer" /></>}</button>}
+        {recorder.processing > 0 && <span role="status">✍️ Writing down your answer…</span>}
         {demo && gaps?.sample_answers?.[current.key] && <button className="btn btn-ghost" disabled={recording} onClick={() => onDraft(gaps.sample_answers[current.key])}>Use sample answer</button>}
-        <button className="btn btn-ok" disabled={!draft.trim() || recording} onClick={() => onSave(current, draft.trim())}>Save answer →</button>
+        <button className="btn btn-ok" disabled={!draft.trim() || recording} onClick={() => onSave(current, draft.trim())}><T lang={lang} k="save_answer" en="Save answer →" /></button>
         <button className="btn btn-ghost" disabled={recording} onClick={() => onSkip(current.key)}>Skip (add to open questions)</button>
       </div>
     </article>}
 
     {!busy && gaps && !current && <div className="card done-card"><h2>{pct === 100 ? "🎉 Everything a BRD needs is captured." : "All questions answered or skipped."}</h2>
       <p>Skipped items will appear as open questions in the BRD.</p></div>}
-    <div className="actions"><button className="btn btn-primary btn-full" disabled={busy || recording} onClick={onContinue}>Extract requirements →</button></div>
+    <div className="actions"><button className="btn btn-primary btn-full" disabled={busy || recording} onClick={onContinue}><T lang={lang} k="continue" en="Extract requirements →" /></button></div>
   </section>;
 }

@@ -721,3 +721,161 @@ body.a11y-lowVision{font-size:19px}.a11y-lowVision .card,.a11y-lowVision .widget
 .help-form{display:flex;gap:6px;padding:10px 14px;border-top:1px solid var(--line)}
 .help-form input{flex:1;margin:0;font-size:.93rem}.help-form .btn{padding:9px 12px;font-size:.9rem}
 @media print{.helpbot{display:none!important}}
+.fast-approve{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;justify-content:space-between}.fast-approve>div{flex:1 1 320px}.fast-approve h2{font-size:18px}
+.prefetch-note{font-style:italic}
+
+/* ══════════════════════════════════════════════════════════════════════
+   DESIGN SYSTEM v4 · "Bharat" — earthy, warm, tricolour-accented.
+   Sandstone paper, dark-chai ink, peepal green (go), kesari saffron
+   (active), Ashoka-chakra navy (info). Recording = classic red + white.
+   Re-themes every earlier rule through tokens. Appended last so it wins.
+   ══════════════════════════════════════════════════════════════════════ */
+:root{
+  --saffron:#E07A1F;--saffron-dk:#B85A0E;--navy:#1F3A6E;--rec:#C62828;--rec-dk:#9E1D1D;
+  --paper:#FBF6EC;--card:#FFFDF8;--card-2:#F5EBD9;--line:#E7DAC2;--line-strong:#CDB894;
+  --ink:#2B1D12;--body:#5A4634;--mute:#7F6A55;
+  --teal:#1E6B3C;--teal-dk:#15522D;--accent-soft:#EAF3E6;--accent-ln:#B7D3B0;
+  --clay:var(--saffron-dk);--amber-soft:#FCEFD9;--amber-ln:#F0C98F;
+  --danger:var(--rec);--danger-soft:#FDECEA;--danger-ln:#F2B8B3;
+  --purple:var(--navy);--lav:#EFE6D3;--lav-ln:#D9C8A6;--ok:var(--teal);
+  --display:"Yatra One","Tiro Devanagari Hindi","Noto Sans Kannada","Noto Sans Tamil","Noto Sans Telugu","Noto Sans Bengali",Georgia,serif;
+  --serif:"Tiro Devanagari Hindi","Noto Sans Kannada","Noto Sans Tamil","Noto Sans Telugu","Noto Sans Bengali",Georgia,serif;
+  --font:"Mukta","Noto Sans Kannada","Noto Sans Tamil","Noto Sans Telugu","Noto Sans Bengali","Segoe UI",system-ui,sans-serif;
+  --r:14px;
+}
+body{
+  font-family:var(--font);font-size:17px;background-color:var(--paper);
+  background-image:radial-gradient(circle at 1px 1px,rgba(168,71,42,.07) 1px,transparent 0);background-size:22px 22px;
+  padding-top:6px;
+}
+/* Tricolour band: saffron / white / green, pinned to the top */
+body::before{content:"";position:fixed;top:0;right:0;left:0;height:6px;z-index:50;
+  background:linear-gradient(90deg,var(--saffron) 0 33.3%,#fff 33.3% 66.6%,var(--teal) 66.6% 100%);box-shadow:0 1px 0 rgba(43,29,18,.12)}
+h1.big,.brand .logo,.meter-pct{font-family:var(--display);font-weight:400;letter-spacing:0}
+h1.big{line-height:1.08}
+h1.big .accent{color:var(--saffron-dk)}
+.eyebrow,.sv-brand{color:var(--saffron-dk);font-weight:700}
+.eyebrow::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--saffron);margin-right:8px;vertical-align:1px}
+a{color:var(--teal)}
+
+/* Top bar: chakra mark + sandstone glass */
+.topbar{background:rgba(251,246,236,.92);-webkit-backdrop-filter:blur(8px);border-bottom:1px solid var(--line-strong)}
+.brand .logo{color:var(--ink);font-size:1.7rem}
+.brand .dev{color:var(--saffron-dk);font-family:var(--display)}
+.brand::before{content:"";width:26px;height:26px;border-radius:50%;align-self:center;flex-shrink:0;
+  background:radial-gradient(circle,var(--navy) 0 14%,transparent 15%),
+             repeating-conic-gradient(var(--navy) 0 3deg,transparent 3deg 15deg);
+  -webkit-mask:radial-gradient(circle,#000 0 44%,transparent 45% 56%,#000 57% 100%);
+          mask:radial-gradient(circle,#000 0 44%,transparent 45% 56%,#000 57% 100%)}
+.phase-list [aria-current]{border-bottom-color:var(--saffron)}
+.phase-list [aria-current] .step-n{background:var(--saffron-dk);border-color:var(--saffron-dk)}
+.phase-list li.done .step-n{background:var(--teal);color:#fff;border-color:var(--teal)}
+.lang-pill{background:var(--amber-soft);border-color:var(--amber-ln);color:var(--saffron-dk)}
+
+/* Hero points: one tricolour-toned card each */
+.hero{border-bottom:0}
+.hero-points{border:0;gap:14px}
+.hero-points li{background:var(--card);border:1px solid var(--line);border-top:4px solid var(--saffron);border-radius:var(--r);margin:0;padding:16px 18px;box-shadow:0 2px 0 rgba(43,29,18,.04)}
+.hero-points li:nth-child(2){border-top-color:var(--navy)}
+.hero-points li:nth-child(3){border-top-color:var(--teal)}
+.hero-points li:nth-child(1) b{color:var(--saffron-dk)}.hero-points li:nth-child(2) b{color:var(--navy)}.hero-points li:nth-child(3) b{color:var(--teal)}
+
+/* Friendlier, larger touch targets */
+.btn{border-radius:12px;min-height:50px;padding:12px 22px;font-size:1rem;box-shadow:0 2px 0 rgba(43,29,18,.14)}
+.btn:active{transform:translateY(1px);box-shadow:none}
+.btn-primary,.btn-ok{background:var(--teal)}
+.btn-ghost{background:var(--card);border:1.5px solid var(--line-strong)}
+.btn-ghost:hover:not(:disabled){border-color:var(--saffron-dk);color:var(--saffron-dk)}
+.btn-rec{background:var(--rec);color:#fff}.btn-rec:hover:not(:disabled){background:var(--rec-dk)}
+.card,.intent-card,.chip,.mode,.brd-sec,.stat,.rule,.rule-editor{background:var(--card);border-color:var(--line);border-radius:var(--r)}
+.card{box-shadow:0 2px 0 rgba(43,29,18,.04),0 12px 28px -18px rgba(43,29,18,.25)}
+.chip,.mode{border:1.5px solid var(--line-strong);min-height:46px}
+.intent-card.on,.chip.on,.mode.on{background:var(--amber-soft);border-color:var(--saffron-dk);color:var(--ink)}
+.chip.on{font-weight:700}
+.intent-card:hover,.chip:hover,.mode:hover{border-color:var(--saffron-dk)}
+input:focus,textarea:focus,select:focus{border-color:var(--saffron-dk);box-shadow:0 0 0 4px rgba(224,122,31,.18)}
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid var(--saffron);outline-offset:3px}
+.transcript{background:var(--card);border-radius:12px}
+.notice{background:var(--amber-soft);border-color:var(--amber-ln);border-radius:12px}
+.speaker-chip{border-radius:999px}
+.spk-0 .speaker-chip{background:var(--accent-soft);color:var(--teal);border-color:var(--accent-ln)}
+.spk-1 .speaker-chip{background:var(--amber-soft);color:var(--saffron-dk);border-color:var(--amber-ln)}
+.spk-2 .speaker-chip{background:#E8EDF7;color:var(--navy);border-color:#B9C6E3}
+.spk-3 .speaker-chip{background:#F8E7DF;color:#A8472A;border-color:#E8BBA8}
+.feed-line{border-bottom-color:var(--line)}
+
+/* Completeness meter: saffron → green, like the flag filling up */
+.meter{background:var(--card-2);height:12px;border-radius:999px;overflow:hidden}
+.meter span{background:linear-gradient(90deg,var(--saffron),var(--teal));border-radius:999px;transition:width .6s cubic-bezier(.22,1,.36,1)}
+.meter-card{border-top:0}
+.meter-pct{color:var(--saffron-dk);font-size:60px}
+
+/* ═══ RECORDING: classic red + white ═══════════════════════════════════ */
+.speak-stage{border:1.5px solid var(--line-strong);border-radius:18px;transition:border-color .2s,box-shadow .2s,background .2s}
+.speak-stage.is-recording{border-color:var(--rec);background:linear-gradient(#fff,#FFF7F5);box-shadow:0 0 0 4px rgba(198,40,40,.10)}
+.mic-btn{position:relative;width:116px;height:116px;background:#fff;border:3px solid var(--rec);color:var(--rec);
+  box-shadow:0 0 0 8px var(--danger-soft);font-size:42px}
+.mic-btn:hover:not(:disabled){background:var(--danger-soft);transform:scale(1.04)}
+.mic-btn.on{background:var(--rec);border-color:var(--rec);color:#fff;animation:recpulse 1.5s infinite}
+.mic-btn.on:hover{background:var(--rec-dk)}
+/* 24-spoke Ashoka-chakra ring around the button; spins slowly while streaming */
+.mic-btn::after{content:"";position:absolute;top:-22px;right:-22px;bottom:-22px;left:-22px;border-radius:50%;pointer-events:none;opacity:.55;
+  background:repeating-conic-gradient(var(--navy) 0 2deg,transparent 2deg 15deg);
+  -webkit-mask:radial-gradient(circle,transparent 0 62%,#000 63% 68%,transparent 69%);
+          mask:radial-gradient(circle,transparent 0 62%,#000 63% 68%,transparent 69%)}
+.mic-btn.on::after{background:repeating-conic-gradient(var(--rec) 0 2deg,transparent 2deg 15deg);animation:chakra 9s linear infinite;opacity:.8}
+@keyframes chakra{to{transform:rotate(360deg)}}
+@keyframes recpulse{0%{box-shadow:0 0 0 0 rgba(198,40,40,.45)}70%{box-shadow:0 0 0 24px rgba(198,40,40,0)}100%{box-shadow:0 0 0 0 rgba(198,40,40,0)}}
+.mic-row{gap:34px;padding:18px 6px}
+.wave span{background:var(--line-strong);width:5px}
+.wave.is-live span{background:var(--rec)}
+.mic-status p{color:var(--ink)}
+@media(prefers-reduced-motion:reduce){.mic-btn.on::after{animation:none}}
+@media(max-width:640px){.mic-btn{width:104px;height:104px}.hero-points li{margin:0}}
+
+/* REC badge drawn in CSS only (no extra element) while recording */
+.speak-stage.is-recording .mic-status::before{content:"\25CF  REC";display:inline-block;background:var(--rec);color:#fff;font-weight:700;font-size:.85rem;letter-spacing:.14em;padding:4px 14px;border-radius:999px;margin-bottom:8px;animation:blink 1.4s infinite}
+/* Keep the original 6-step tracker on one line; compact on phones */
+.phase-list{flex-wrap:nowrap}.phase-list li{flex-shrink:0}
+@media(max-width:1360px){.brand .tagline{display:none}}
+@media(max-width:640px){.topbar{gap:10px}.phase-list li{margin-right:6px;padding-right:6px}.phase-list li:not([aria-current]) .step-l{display:none}.lang-pill{padding:4px 10px;font-size:.85rem}}
+html{color-scheme:light;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+.mic-btn{cursor:pointer}.btn:disabled,.chip:disabled,.mic-btn:disabled{cursor:not-allowed;opacity:.55}
+@media(hover:hover){.hero-points li{transition:transform .18s,box-shadow .18s}.hero-points li:hover{transform:translateY(-3px);box-shadow:0 14px 26px -16px rgba(43,29,18,.3)}}
+@media(min-width:1600px){.wrap{max-width:1280px}}
+
+/* ===== Ease of use (17 Oct): bilingual labels, one obvious next step per screen ===== */
+.bi{display:inline-flex;flex-direction:column;align-items:inherit;line-height:1.2;gap:2px}
+.bi-local{font-size:1.05em;font-weight:700}
+.bi-en{font-size:.72em;font-weight:500;opacity:.8;letter-spacing:.01em}
+.btn .bi{align-items:center;text-align:center}
+legend .bi,h1 .bi,h2 .bi{align-items:flex-start}
+h1 .bi-en,h2 .bi-en{font-family:var(--body-font,inherit);font-size:.5em;color:var(--mute);opacity:1}
+details.sarvam-strip{display:block;margin:4px 0 18px;font-size:.8rem}
+details.sarvam-strip summary{list-style:none;display:inline-flex;align-items:center;gap:6px;padding:4px 0;font-weight:600;color:var(--mute)}
+details.sarvam-strip summary::-webkit-details-marker{display:none}
+details.sarvam-strip summary::after{content:"ⓘ";font-weight:400}
+details.sarvam-strip .sv-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.lang-pick{margin-top:6px}.lang-pick .chip{min-height:48px;font-size:1.05rem;padding:8px 18px}
+.btn-start,.btn-next{min-height:64px;font-size:1.2rem;margin:14px 0 6px}
+.next-hint{text-align:center;margin:0 0 12px}
+.other-ways{margin-top:14px}.other-ways .import-row{margin-top:12px}
+.small-actions{margin:10px 0}.small-actions .btn{font-size:.9rem;min-height:40px}
+.plain-rule{font-size:1.05rem;line-height:1.6;margin:8px 0;color:var(--ink)}
+.fast-approve{border-left:5px solid var(--teal,#0f766e)}
+.fast-approve label{flex:1 1 200px}
+.fast-buttons{display:flex;flex-wrap:wrap;gap:10px;flex:1 1 100%}
+.fast-buttons .btn-ok{flex:2 1 260px;min-height:56px;font-size:1.05rem}.fast-buttons .btn-ghost{flex:1 1 180px}
+.decide-top{margin:12px 0 16px}.decide-top .btn-ok{flex:2 1 240px;min-height:56px;font-size:1.05rem}.decide-top .btn-ghost{flex:1 1 140px}
+.mic-btn:focus-visible,.btn:focus-visible,.chip:focus-visible{outline:3px solid var(--navy,#1e3a8a);outline-offset:3px}
+@media(max-width:640px){
+  .hero{padding-top:12px}.hero .lead{font-size:1rem}
+  h1.big{font-size:1.75rem}
+  .hero-points{grid-template-columns:1fr;margin:18px 0}
+  .hero-points li{padding:12px 14px}
+  .topbar .tagline{display:none}
+  .phase-list .step-l{display:none}.phase-list li[aria-current] .step-l{display:inline}
+}
+/* The floating guide button must never hide a button or the mic text on a phone. */
+.wrap{padding-bottom:96px}
+@media(max-width:640px){.helpbot{right:12px;bottom:12px}.help-fab{padding:10px 14px;font-size:.9rem;opacity:.92}}

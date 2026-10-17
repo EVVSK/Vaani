@@ -1,5 +1,6 @@
 import { STATUS_LABEL } from "../data/verify.js";
 import SourceAudio from "./SourceAudio.jsx";
+import { plainRule } from "../data/ui.jsx";
 
 const NUMBER_ICON = { exact: "✅", interpreted: "🔶", unsupported: "⛔" };
 
@@ -40,7 +41,7 @@ export function ConflictCard({ conflict, rules, evidence, onKeep, onLater }) {
     <p>{conflict.explanation}</p>
     <div className="conflict-pair">{pair.map(r => <div key={r.id} className="conflict-side">
       <span className="speaker-chip">{r.speaker || "Unknown speaker"}</span>
-      <h3>{r.title}</h3><p className="logic">IF {r.condition} THEN {r.action}</p><blockquote>{r.source_quote}</blockquote>
+      <h3>{r.title}</h3><p className="plain-rule">{plainRule(r)}</p><blockquote>{r.source_quote}</blockquote>
       <SourceAudio evidence={evidence.find(e => e.id === r.evidence_id)} start={r.start} end={r.end} />
       <button className="btn btn-ok" onClick={() => onKeep(r.id, pair.find(o => o.id !== r.id).id)}>Keep {r.speaker ? r.speaker + "'s" : "this"} version</button>
     </div>)}</div>

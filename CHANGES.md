@@ -1,8 +1,65 @@
-# What changed on 17 Oct 2026 (Hack Sprint day 1)
+# Vaani change log
+
+## 17 Oct night: Bharat restyle imported, and the screens made easier for anyone to use
+
+**Restyle (from `vaani-bharat-restyle`, style only):** `index.html` fonts and theme colour, the "Design system v4 · Bharat"
+block in `styles.css`, the live wave class in `Wave.jsx` and the red recording state on the Speak card. No logic was taken from that folder.
+
+**Ease of use**, found by walking every screen on a 390 px phone and a laptop:
+- **Labels in the chosen language.** Steps, main buttons and headings show the chosen language large with the English small
+  underneath (`shared/ui_strings.json`, made once with Sarvam Translate and corrected by hand; helper `src/data/ui.jsx`).
+- **Start screen:** language, then one big Start button, near the top. "More options" stays closed unless an accessibility mode is on.
+- **Speak:** who is speaking, then the microphone, then one full-width Next. Upload, notes photo, demos and manual entry
+  are under "Other ways". Plain help text replaces "hashed and kept as evidence" and "Sarvam Saaras is transcribing".
+- **Check (Review):** points read as plain sentences ("When …: …") instead of `IF … THEN` code, here, in conflict cards and
+  in the one-by-one card (the BRD document keeps the formal form). The approve box is at the top with the name prefilled; when
+  nothing passed the check it offers "Check one by one" instead of a dead "Approve 0" button.
+- **Approve:** plain heading, Approve and Skip right under the name, before the long card.
+- **Sarvam strip:** one line "Powered by Sarvam AI"; the model chips are a tap away (no overflow on phones).
+- The floating Help button no longer covers buttons on phones.
+
+**Speech accuracy fix found by the live voice test:** the Saaras keyterms included the generic default domain
+"Business operations" and the default speaker label "Owner", and Saaras wrote them in place of real words
+("dental clinic", "WhatsApp"). Only a domain or names the user actually gave are sent now; the same spoken clip then transcribed correctly.
+
+## 17 Oct evening: fixes from the failed real test (merged onto Harthik's latest work)
+
+A real test (friend messages spoken in Hinglish/Marathi, then other inputs in the same browser tab) showed the BRD and app
+switching to spice-wholesale content, and 30-60 s waits. Evidence on disk (`backend/data`: the recordings and the AI response
+cache) showed what happened. Nothing below is guessed; every fix is covered by a test.
+
+### Why the context switched
+The transcript the AI received did change between sessions, but stale state from earlier sessions also leaked in:
+1. **Interview answers survived a new transcript.** The next BRD's AI draft still received them (seen: "receptionist and owner… about 100 patients" in a roommates BRD).
+2. **Demo identity survived.** "Use 2-speaker meeting demo" sets the title ("Demo · Spice wholesale…"), owner and domain. Typing or recording new text never cleared them, so they reached the AI prompts, the BRD title and speech-recognition keyterms.
+3. **Late results landed in the wrong session.** `draftBrd` built the app from a snapshot of the old request and wrote it into whatever session was open (seen in the cache: a "meet at Starbucks" extraction at 16:25:03, then an app titled "Wayanad Depot Procurement System" at 16:25:06).
+
+**Fix:** when the transcript changes, only answers, recordings and details still present in it are kept, and demo identity is dropped. Every AI result is stored under the exact input it was made for and shown only for that input (`App.jsx`: `replaceTranscript`, `groundedTo`, `draftKey`, `appCache`).
+
+### Why it was slow
+- **The interview agent called Sarvam's chat model first.** For the configured key it returns `403 invalid_api_key_error` (speech, voice and translation accept the same key), so every call paid a failed request plus a fallback to the main model with full thinking. The agent now uses the fast Gemini model; `AGENT_LLM=sarvam` re-enables Sarvam chat for a key with chat access.
+- **This folder did not have the speed work.** Ported: fast model for short structured tasks (`LLM_FAST_MODEL`), thinking set to low for long writing (`LLM_THINKING`), immediate fallback across models on 429/503, conflicts returned in the extraction call, the next agent question shown at once with the re-check in the background, the BRD and app built in parallel while you approve, "Fast approval" for verified rules, and translation on one shared connection, 10 lines at a time.
+- **A personal chat with no requirement** made extraction retry and then fail with 502. An empty result is now a valid answer ("No business or software requirement was found…").
+- **Sarvam key and credit problems** now say so ("Sarvam rejected the API key…", "Sarvam credits are used up…") instead of a generic 502.
+
+### Measured (real browser, real Gemini key, response cache off, no demo)
+`frontend/tests-live/real-voice.spec.js`: a dental-clinic owner's request (real speech through Sarvam STT in the baseline run, the
+same transcript typed after the Sarvam key was revoked), three typed answers, extraction, approval, BRD and app, then a roommates
+request in the same tab.
+
+| What you wait for | Before | After |
+|---|---|---|
+| Agent's first question | 4.0 s | 3.0 s |
+| Next question after an answer | ~4 s (blocked on the re-check) | 0.1 s |
+| Extraction + conflicts | 8.5 s | 6.1 s |
+| BRD + app after the last approval | 19.3 s | 5.9 s |
+| Second request in the same tab | 16.7 s, **clinic content leaked** | 4.4 s, no leak |
+
+## 17 Oct: Hack Sprint day 1 (Harthik)
 
 All changes keep every existing test green: 58 backend tests (47 old + 11 new) and 11 Playwright browser flows.
 
-## Sarvam: current models, deeper use
+### Sarvam: current models, deeper use
 | Area | Before | Now | Where |
 |---|---|---|---|
 | Speech-to-text | `saaras:v3`, plain transcribe | `saaras:v4` in **codemix** mode (English words stay in Latin script inside Hindi/Kannada text) with **keyterms**: names, products and units from the session bias recognition (max 50). v3 is still supported and never receives v4-only fields. | `backend/services/sarvam.py`, `routes/stt.py`, `frontend/src/App.jsx` (`keytermsFor`) |
@@ -12,64 +69,64 @@ All changes keep every existing test green: 58 backend tests (47 old + 11 new) a
 
 The health endpoint (`/api/health`) now reports the STT mode, the v4 speaker map and the agent model, and the "Powered by Sarvam" strip shows the exact model versions in use.
 
-## Stage insurance: response cache
+### Stage insurance: response cache
 `backend/services/cache.py` stores LLM answers, Bulbul audio and translations on disk under `backend/data/cache`, keyed on a hash of the full request. **Rehearse the demo once; the identical stage run is then instant** (gap check, BRD draft and app generation included). Set `VAANI_CACHE=off` to disable. The cache is never used in place of a missing API key, and the Playwright suite runs with it off.
 
-## Owner-facing Speak screen
+### Owner-facing Speak screen
 The recording step is now one card: speaker chips, a large round microphone button, the live waveform, and the transcript shown as a feed of speaker-attributed lines above the editable transcript box. Document details moved into a collapsed section below. All accessible names used by the browser tests are unchanged.
 
-## Focus
+### Focus
 The landing page shows only the BRD flow. The three older document types (public awareness, field audit, B2B deals) remain fully functional behind `?modes=all`.
 
-## Repo hygiene
+### Repo hygiene
 - `frontend/playwright.config.js` no longer hard-codes a teammate's Windows path. `PW_AUDIT_DIR`, `PW_PYTHON` and `VAANI_DATA_DIR` are environment variables with sane defaults.
 - `.env.example` documents the new model defaults.
 - `PITCH.md` rewritten for the 18 Oct final (6-minute script, Sarvam-depth slide, Q&A).
 
-## Deck
+### Deck
 `VAANI - Hack Sprint 2026.pptx` (next to this repo) is the round-1 deck with every slide rewritten to describe the product that runs: the verifier, conflict detection, voice traceability, 7-language BRD and generated app. Dhandha Twin, ScreenSpec, voice-to-collect and Paytm are gone. Slide 6 now carries a real screenshot of the conflict card instead of a mockup.
 
 
-## Afternoon additions (17 Oct, 13:00 to 15:00 IST)
+### Afternoon additions (17 Oct, 13:00 to 15:00 IST)
 
-### Recorded meeting with automatic speaker separation
+#### Recorded meeting with automatic speaker separation
 `POST /api/stt/meeting` takes a call recording or WhatsApp voice note (any length up to Sarvam's 2-hour batch limit), runs Sarvam's **batch speech-to-text with diarization** (official `sarvamai` SDK, in a worker thread), keeps the recording as hashed evidence with per-line timestamps, and returns `[Speaker 1] ... / [Speaker 2] ...` lines. On the Speak screen: **Upload a recorded meeting**, then rename "Speaker 1" to "Owner" etc. The existing conflict detector runs unchanged on the result. Verified live: a 30-second two-voice Hindi file came back correctly separated in 7 seconds.
 
-### Photo or PDF of notes
+#### Photo or PDF of notes
 `POST /api/notes` sends an image or PDF to **Sarvam Doc AI (digitise)**, reads the page blocks in reading order and returns `[Notes] ...` lines that join the transcript. Verified live: a Hindi/English notes image in 2.3 seconds. The problem statement names "notes" as an input; this is the literal match.
 
-### Instant BRD page
+#### Instant BRD page
 While the reviewer approves rule by rule, the frontend drafts the BRD and generates the app in the background for "all rules approved". The server cache is keyed on request content, so when every rule is approved the real calls return instantly. Skipping a rule simply misses the cache and takes the normal path.
 
-### Design system v3 ("Ledger": light, editorial)
+#### Design system v3 ("Ledger": light, editorial)
 Two passes. The first (dark slate, teal accent, from Google Stitch's "Luminous Slate") looked like every AI dashboard, so it was replaced. The shipped design is light and document-like, in keeping with a product whose output is a document: white paper, ink text, one deep green accent (#0F6E56) with amber reserved for disagreements, IBM Plex Serif headings, IBM Plex Sans body (with Plex Sans Devanagari and Noto Kannada/Tamil/Telugu/Bengali for Indic text), IBM Plex Mono for IF/THEN/UNLESS logic, hairline rules instead of floating cards, a thin six-step bar in the header, serif pull-quotes for the speaker's exact words. A second Stitch project ("VAANI BRD Review Interface", light "Indian Legal & Statutory Ledger" system) converged on the same direction and is in your Stitch account for reference. Fonts load from Google Fonts with system fallbacks, so the offline standalone build still works. The requirement editor keeps classification, recording and clip fields behind an "advanced" toggle. All accessible names used by the browser tests are unchanged.
 
-### Tests
+#### Tests
 64 backend tests (6 new for the meeting and notes routes) and 12 browser flows (1 new: both uploads degrade honestly without Sarvam).
 
-### Measured accuracy (`backend/benchmark.py` → `BENCHMARK.md`)
+#### Measured accuracy (`backend/benchmark.py` → `BENCHMARK.md`)
 A reproducible benchmark for the two features judges ask about. Verifier: 90 cases across the English, Hindi and Kannada meeting demos (numbers nobody said, swapped numbers, English number words, numbers borrowed from another speaker's line, quotes altered by one character, quotes from another meeting): 66/66 planted errors caught, 24/24 genuine requirements accepted. Conflict detector, live on Sarvam 105B: 11 rule sets with 7 planted owner-vs-manager contradictions and 4 controls: 7/7 found, 0 false alarms, about 0.5 s each.
 
-### Voice sign-off
+#### Voice sign-off
 On the Approve step, *Say haan or nahi to decide* records four seconds, Sarvam transcribes it, and a yes word (हाँ, ಹೌದು, ஆம், అవును, হ্যাঁ, होय, yes…) approves while a no word (नहीं, ಇಲ್ಲ, இல்லை, కాదు, না, नाही, no…) skips. Anything else asks again; the buttons always remain. The BRD records the spoken word: "Approved by Demo reviewer · by voice (हाँ)". Sign-off clips are not added to the meeting's evidence list.
 
-### Competitive research (17 Oct)
+#### Competitive research (17 Oct)
 Track 4's statement is Commudle's June 2026 Hack Days Delhi BRD track verbatim; no BRD project placed there, and a Hindi voice BRD agent on Sarvam (REQUIX) lost. On GitHub, the closest thing to the verifier is a zero-star repo that checks quotes by substring and demotes rather than blocks; nobody verifies spoken Indic numbers or attributes conflicts to speakers from diarized audio. Positioning in `PITCH.md` updated accordingly: lead with the verifier and the conflict catch, not with "voice-first BRD".
 
-### Latency (17 Oct evening)
+#### Latency (17 Oct evening)
 - Interview questions are translated in parallel, and the gap check now returns Bulbul audio for the first question, so the agent speaks the instant the screen appears instead of after a second round trip.
 - Extraction and the conflict check run in the background while the owner is still answering questions; the server cache makes the "Extract requirements" click instant when the transcript has not changed since the last answer (measured: extract + conflicts served from cache in under a second after a 20 s head start).
 - Microphone segments shortened from 25 s to 10 s so words appear sooner (still under Sarvam's 30 s sync limit).
 - Waiting states show elapsed seconds and what is happening ("writing follow-up questions in your language").
 - Realtime streaming transcription was tested and is not available on this account: Sarvam's websocket returns `invalid_subscription_key` for both the realtime and legacy endpoints. Not shipped.
 
-### Vendor hand-off pack
+#### Vendor hand-off pack
 The BRD page opens with the one screen an IT vendor actually needs: counts (requirements, verified against speech, numbers to confirm, acceptance criteria, open questions) and a table of every FR with its logic, speaker, acceptance criteria and verifier status, plus the open questions. Prints cleanly; matches the Jira CSV.
 
-### WhatsApp delivery (Twilio)
+#### WhatsApp delivery (Twilio)
 `POST /api/whatsapp/send` sends the summary in the owner's language (Sarvam Translate) with the portal link through Twilio's WhatsApp API, and attaches the Bulbul voice summary when `PUBLIC_API_URL` is a public https URL (for example ngrok). Configure `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_WHATSAPP_FROM`; recipients must join the sandbox first. Without credentials the share panel keeps the prefilled WhatsApp link and the API answers 503 honestly. 6 tests.
 
-### Evening additions (verified live with the third key, 18:10 IST)
+#### Evening additions (verified live with the third key, 18:10 IST)
 - **Vague-term clarifier.** The verifier now flags business-analyst red words in a requirement's own wording (jaldi, quickly, simple, achha, bahut, ಬೇಗ, cheap, regularly, and so on, in English, Hindi, Kannada and Roman script) with a clarifying question each ("How soon exactly? Give hours or days."). Deterministic, in Python and in the browser; never applied to the speaker's quote; the questions land in the BRD's open questions. Live: 2 vague terms flagged on a Gemini extraction ("easy", "quickly").
 - **Roman-script input.** Hindi or Kannada typed in Latin letters ("delivery 2 ghante me, 500 rupaye charge") gets a one-click conversion to native script through Sarvam Transliterate; speaker tags and digits are preserved, lines already in native script are untouched. Live: "डिलीवरी 2 घंटे में होनी चाहिए, 500 रुपये चार्ज".
 - **Pronunciation dictionary.** Acronyms among the session's keyterms (HDFC, UPI, GST) are registered once as a Bulbul pronunciation dictionary and spelled out in the read-back. Live: dictionary created and used with bulbul:v4-flash.
@@ -79,25 +136,47 @@ The BRD page opens with the one screen an IT vendor actually needs: counts (requ
 - **Live timings with the new key:** gap check on Sarvam 105B 5.0 s with the first question spoken immediately; "Extract requirements" 1.0 s (prefetched during the interview); BRD page 0 s after approval (prefetched during sign-off; 17 items drafted, 1 blocked); publish with QR 3.0 s.
 - Tests: 79 backend, 12 browser flows.
 
-### WhatsApp interview bot (18:40 IST, verified through an ngrok tunnel)
+#### WhatsApp interview bot (18:40 IST, verified through an ngrok tunnel)
 An owner messages the Twilio WhatsApp sandbox number and talks to VAANI there, in voice notes or text, in Hindi, Kannada or any of the seven languages (`backend/services/wabot.py`, webhook `POST /api/whatsapp/inbound`). Each message becomes a transcript line (voice notes through Saaras, Roman-script text through Transliterate), the gap check runs on Sarvam 105B, and the next missing question comes back as text plus a Bulbul voice note. "brd" extracts, verifies, drafts, publishes the portal and replies with the summary in the owner's register, the link, a QR image and a voice summary. "new" resets; "lang kannada" switches. Replies are TwiML, so the only setup is pointing the sandbox webhook at `https://<ngrok-host>/api/whatsapp/inbound` and putting the Twilio SID, token and sandbox number in `.env`. Verified live through the tunnel: greeting, a 105B question in Hindi with voice note attached. 6 tests.
 
-### UX pass
+#### UX pass
 - **Owner view on Review** (default): one card per requirement with the logic, the verifier badge, the exact quote and the clip; "Fix this" opens the editor for that one card, "Not needed" removes it. "Vendor view" shows every editor as before.
 - **Uploaded recordings name the voices automatically**: first voice Owner, second Manager, with one-line renaming if that is wrong.
 - **Sign-off never stops for typing**: the reviewer name is prefilled from the owner field or the first speaker.
 - The step bar no longer stacks on narrow screens.
 
-### Twilio trial-account findings (19:10 IST)
+#### Twilio trial-account findings (19:10 IST)
 Verified with the account's SID and auth token: authentication works, the trial "Try out WhatsApp" environment uses sender **+1 737 250 8034** with join code **join twilio-trial**, and only one verified tester number can be active. Three trial limits matter: media attachments are rejected (the send route now retries text-only automatically), free-form text outside a 24-hour session needs a Content Template (the Content API itself is gated on trial), and **the inbound webhook for the WhatsApp testing environment is only configurable after upgrading the account** (every sandbox-settings page redirects to the upgrade screen). So the bot's webhook is built, tested through ngrok and waiting on an account upgrade (adding funds unlocks the classic sandbox with "When a message comes in"). Until then the QR codes and the prefilled WhatsApp link carry the demo.
 
-## Not done (deliberately)
+### Not done (deliberately)
 - Realtime streaming speech-to-text: tested on 17 Oct, the account's key is rejected by Sarvam's websocket endpoints, so it cannot ship.
 - Real owner recordings and the numbers slide: only the team can do this.
 - Voice cloning for the read-back and realtime streaming transcription: both need capabilities this account does not have (403 on the websocket; cloning is beta-gated). Not shipped.
 
-### Removed (19:40 IST): everything that needs a paid or upgraded account
+#### Removed (19:40 IST): everything that needs a paid or upgraded account
 The Twilio WhatsApp sender, the inbound WhatsApp interview bot, the Twilio media route and their tests were removed on request: Twilio trial accounts cannot attach media, cannot send outside a 24-hour session without a Content Template (the Content API is gated), and cannot configure the inbound webhook without upgrading. What stays needs no account at all: the QR codes (portal and WhatsApp) and the prefilled WhatsApp link. Everything Sarvam-side runs on the free credits of a standard key and was verified today.
 
-### In-app guide (20:15 IST, free account, verified live)
+#### In-app guide (20:15 IST, free account, verified live)
 A "? Help" button on every screen opens a small guide that answers "what do I do now?" for the current step, in the user's language. Without AI it answers from a deterministic step guide and FAQ (red numbers, disagreements, uploads, downloads, QR, voice sign-off, vague terms); with AI it asks Sarvam 105B with the step context and counts, and answers in Hindi, Kannada or whichever language is selected. Suggested questions change per step; the answer can be read aloud by Bulbul. Works offline in the demo build. Live: a Hindi answer on the Review step in under a second from 105B. 5 tests (78 backend total).
+
+## 16 Oct: BRD agent rebuild
+
+### What changed
+1. **The interview agent (new step).** It checks the conversation against an 8-point BRD checklist and shows covered items with their exact quotes. It asks contextual follow-up questions that Sarvam translates and Bulbul speaks. Answers can be spoken (Saaras) or typed. A completeness meter tracks progress, and skipped items become open questions.
+2. **A full BRD.** 12 standard sections, functional requirements (FR-01…) with a traceability matrix, acceptance criteria, open questions, a verification report and sign-off. The old "Technical requirements" section, which described Vaani's own stack rather than the client's project, was removed.
+3. **The verifier.** It checks quotes, numbers (including Indic digits and English number words), AI suggestions, and repairs near-exact quotes. Python and JavaScript versions give identical results on 16 tricky test cases.
+4. **Stakeholder conflict detection.** Requirements carry their speaker. Contradictions between speakers are shown side by side with each person's original audio, plus "keep A / keep B / decide later" choices.
+5. **"Hear the source".** Sarvam's chunk timestamps are mapped to each requirement's quote, so the BRD plays the exact clip. Before, the code matched only single-word quotes, so clips almost never worked.
+6. **Sarvam voice and translation.** The existing text-to-speech route sent `target_language_code`, but the API expects `language_code`, so it never worked. That is fixed, and Bulbul is now used for agent questions, rule read-back and "Listen to BRD". Sarvam Translate is used for questions and for showing the BRD in 6 languages.
+7. **The app is generated from the approved BRD by the LLM.** It runs sandboxed with no network access. The fallback for BRDs is now a requirement simulator built from the actual rules, replacing an iron-scrap template that appeared for every business.
+8. **Exports:** PDF (print), Word (.docx), Markdown and Jira CSV.
+9. **Flow simplified to 6 steps.** The "scenario walkthrough" (illustrative chart data) and the template preview step were removed.
+10. **Robustness.** One retry on LLM errors, malformed rules rejected one at a time, failure reasons logged, and the Gemini key sent in a header instead of the URL.
+
+
+### Live-testing fixes (16 Oct)
+- Gemini wrote "fifty kg" in words, which bypassed the digit check. Fixed: English number words are parsed, and the prompt requires digits.
+- The business prompt's category list made Gemini invent its own JSON layout. Fixed: reworded, with exact top-level keys required.
+- Gemini dropped a Hindi vowel sign, and used "。" instead of "।", when copying quotes. Fixed: near-exact quote repair that always uses the real transcript text.
+- Gemini returned the prompt's own label "AI suggestion, please confirm." as content. Fixed: reworded the prompt and filtered placeholders.
+- sarvam-105b returned empty answers (its whole budget went to reasoning), so it is opt-in, not the default.

@@ -15,7 +15,7 @@ export default function Wave({ active }) {
   }, [active]);
 
   return (
-    <div className="wave">
+    <div className={"wave" + (active ? " is-live" : "")}>
       {h.map((v, i) => (
         <span key={i} style={{ height: v }} />
       ))}

@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import path from "node:path";
-const AUDIT = process.env.PW_AUDIT_DIR || "../../../audit";
+const AUDIT = process.env.PW_AUDIT_DIR || "test-output";
 
 // The test backend runs with USE_REAL_LLM=false and USE_REAL_SARVAM=false: every AI/Sarvam path must degrade honestly.
 const MODES = { business: "Business requirements (BRD)", awareness: "Public awareness", audit: "Field audit", deals: "B2B deals" };
@@ -27,7 +27,7 @@ async function vendorView(page) {
 }
 async function draft(page, mode = "business") {
   await start(page, mode);
-  await page.getByRole("button", { name: "Use demo", exact: true }).click();
+  await page.locator(".other-ways").evaluate(d => { d.open = true; }); await page.getByRole("button", { name: "Use demo", exact: true }).click();
   await toReview(page);
 }
 const signoff = page => page.getByRole("button", { name: "Review and approve" }).click();
@@ -85,7 +85,7 @@ for (const [mode] of Object.entries(MODES)) test(mode + ": edit, skip, reload, p
 test("Meeting demo: agent interview, conflict, verifier, full BRD and exports", async ({ page }) => {
   const errors = []; page.on("pageerror", e => errors.push(e.message));
   await start(page, "business", "English");
-  await page.getByRole("button", { name: "Use 2-speaker meeting demo" }).click();
+  await page.locator(".other-ways").evaluate(d => { d.open = true; }); await page.getByRole("button", { name: "Use 2-speaker meeting demo" }).click();
   await expect(page.getByLabel("Transcript", { exact: true })).toHaveValue(/\[Manager\]/);
   await page.getByRole("button", { name: /Next: agent checks for gaps/ }).click();
   await expect(page.locator(".meter-pct")).toHaveText("38%");
@@ -163,7 +163,7 @@ test("Meeting demo: agent interview, conflict, verifier, full BRD and exports", 
 
 test("Hindi meeting demo keeps Hindi quotes and finds the conflict", async ({ page }) => {
   await start(page, "business", "हिंदी");
-  await page.getByRole("button", { name: "Use 2-speaker meeting demo" }).click();
+  await page.locator(".other-ways").evaluate(d => { d.open = true; }); await page.getByRole("button", { name: "Use 2-speaker meeting demo" }).click();
   await toReview(page);
   await expect(page.locator(".conflict-card")).toContainText("50 kg");
   await expect(page.locator(".rule-editor").first().getByLabel("Exact source text")).toHaveValue(/इलायची/);
@@ -174,7 +174,7 @@ test("Deaf/HoH typed flow, back navigation, all skipped, and mode reset", async 
   await page.getByRole("button", { name: "Start capturing" }).click();
   await expect(page.getByRole("button", { name: "Record microphone" })).toHaveCount(0);
   await page.getByLabel("Transcript", { exact: true }).fill("When stock is low, place a new order.");
-  await page.getByRole("button", { name: "Enter rules manually" }).click();
+  await page.locator(".other-ways").evaluate(d => { d.open = true; }); await page.getByRole("button", { name: "Enter rules manually" }).click();
   await page.getByRole("button", { name: "Add requirement" }).click();
   await page.getByLabel("Title", { exact: true }).fill("Manual stock rule");
   await page.getByLabel("If / context").fill("stock is low"); await page.getByLabel("Then / action").fill("place a new order");
@@ -186,7 +186,7 @@ test("Deaf/HoH typed flow, back navigation, all skipped, and mode reset", async 
   await page.getByRole("button", { name: "Publish reviewed version", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("Approve at least one");
   await page.getByRole("button", { name: "Back", exact: false }).click();
-  await expect(page.getByRole("heading", { name: "Source-backed sign-off" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Approve each point" })).toBeVisible();
 });
 
 test("Live text cannot silently become demo rules and edits invalidate approval", async ({ page }) => {
@@ -237,7 +237,7 @@ test("Standalone build works offline with the demo", async ({ page }) => {
   expect(content.length).toBeGreaterThan(100000);
   await page.context().setOffline(true);
   await page.goto(pathToFileURL(filePath).href);
-  await page.getByRole("button", { name: "Start capturing" }).click(); await page.getByRole("button", { name: "Use demo", exact: true }).click();
+  await page.getByRole("button", { name: "Start capturing" }).click(); await page.locator(".other-ways").evaluate(d => { d.open = true; }); await page.getByRole("button", { name: "Use demo", exact: true }).click();
   await toReview(page); await signoff(page); await approveRemaining(page);
   await expect(page.locator(".brd-doc")).toContainText("Business Requirements Document");
 });

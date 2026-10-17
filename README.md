@@ -34,7 +34,7 @@ Indian business owners describe what they need in Hindi, Tamil, Telugu, Marathi 
 | Text-to-speech | `bulbul:v4-flash`, one persona per language | Agent asks questions aloud; rules read back during approval; "Listen to BRD summary". Kannada, Hindi, Tamil, Telugu, Marathi, Bengali and English voices (`services/sarvam.py` → `V4_SPEAKERS`). |
 | Batch speech-to-text | `saaras:v4`, `with_diarization` | Uploaded meeting recordings (call recordings, WhatsApp voice notes): speakers separated automatically, timestamps per line, recording kept as evidence |
 | Document intelligence | Doc AI `digitise` | A photo or PDF of handwritten or printed notes becomes `[Notes]` transcript lines |
-| Chat | `sarvam-105b-conversations` | The interview agent: gap questions and the stakeholder-conflict check, with strict JSON schemas. On by default (`AGENT_LLM=sarvam`); falls back to the main LLM, and a circuit breaker stops waiting on it after two failures. Gemini keeps the long BRD draft and app generation. |
+| Chat | `sarvam-105b-conversations` | The interview agent: gap questions and the stakeholder-conflict check, with strict JSON schemas. Opt-in (`AGENT_LLM=sarvam`), with a fallback to the main LLM and a circuit breaker. The default is the fast Gemini model: on 17 Oct the chat endpoint returned 403 for a key that STT, TTS and Translate accepted, and every agent call paid for it. |
 
 Sarvam's sync speech-to-text API does not offer speaker diarization (that is batch-only), so speakers are chosen in the UI before each recording.
 
@@ -94,4 +94,4 @@ npx playwright test
 - The three non-BRD document types are hidden from the landing page (`?modes=all` shows them) and still use their older fixed app templates.
 - Speaker attribution comes from the speaker chosen in the UI, not from voice recognition.
 
-See `CHANGES-2026-10-17.md` for everything that changed on hackathon day 1.
+See `CHANGES.md` for what changed and why, including the fixes from the 17 Oct real test (context leaking between sessions, 30-60 s waits) with before/after timings.

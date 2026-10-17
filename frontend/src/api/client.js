@@ -4,7 +4,7 @@ import { verifyRule } from "../data/verify.js";
 export const BASE = import.meta.env?.VITE_API_BASE || "http://localhost:8000";
 const OFFLINE = "Backend unavailable. Start the API to use recording transcription, publishing or tickets.";
 
-async function request(path, { body, key, method = "GET", binary = false, timeout = 65000 } = {}) {
+async function request(path, { body, key, method = "GET", binary = false, timeout = 45000 } = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeout);
   try {
@@ -58,11 +58,11 @@ export const api = {
     }
   },
   async gaps(body) {
-    try { return await post("/api/agent/gaps", body, { timeout: 90000 }); }
+    try { return await post("/api/agent/gaps", body, { timeout: 30000 }); }
     catch (e) { if (e.offline) return localDemoGaps(body.transcript, body.answered); throw e; }
   },
   async conflicts(body) {
-    try { return await post("/api/agent/conflicts", body, { timeout: 90000 }); }
+    try { return await post("/api/agent/conflicts", body, { timeout: 30000 }); }
     catch (e) {
       if (e.offline && body.demo && meetingLanguage(body.transcript)) {
         const ids = new Set(body.rules.map(r => r.id));
@@ -71,11 +71,11 @@ export const api = {
       throw e;
     }
   },
-  draftBrd: body => post("/api/brd/draft", body, { timeout: 150000 }),
-  generateApp: body => post("/api/app/generate", body, { timeout: 150000 }),
+  draftBrd: body => post("/api/brd/draft", body, { timeout: 60000 }),
+  generateApp: body => post("/api/app/generate", body, { timeout: 60000 }),
   docx: body => request("/api/brd/docx", { method: "POST", body, binary: true }),
-  tts: body => post("/api/tts", body, { timeout: 60000 }),
-  translate: body => post("/api/translate", body, { timeout: 120000 }),
+  tts: body => post("/api/tts", body, { timeout: 30000 }),
+  translate: body => post("/api/translate", body, { timeout: 30000 }),
   async transcribe(blob, lang, mode, keyterms = []) {
     const body = new FormData();
     body.append("audio", blob, blob.type.includes("mp4") ? "recording.mp4" : "recording.webm");

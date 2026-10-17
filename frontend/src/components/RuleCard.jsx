@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { api, playClips, speak } from "../api/client.js";
 import { ruleText } from "../data/compiler.js";
 import SourceAudio from "./SourceAudio.jsx";
+import { plainRule } from "../data/ui.jsx";
 import { VerifyBadge } from "./Verifier.jsx";
 
 // Sign-off card: the reviewer hears the original speaker AND the rule read back in their own language before approving.
@@ -20,7 +21,7 @@ export default function RuleCard({ r, check, lang, evidence = [], a11y, sarvamVo
     } catch (e) { setPlaying(false); setMessage(e.message); }
   };
   return <article className="rule"><div className="rh"><h3>{r.title}</h3>{r.speaker && <span className="speaker-chip">{r.speaker}</span>}<span className="badge">{r.type} · {r.confidence}</span></div>
-    <p className="logic">{ruleText(r)}</p>
+    <p className="plain-rule">{plainRule(r)}</p>
     <VerifyBadge check={check} />
     <blockquote>{r.source_quote}</blockquote>
     <SourceAudio evidence={evidence.find(e => e.id === r.evidence_id)} start={r.start} end={r.end} caption={r.start != null ? `🔊 Original voice · ${r.start}s–${r.end}s` : undefined} />
