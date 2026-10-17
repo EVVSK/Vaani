@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import path from "node:path";
-const AUDIT = process.env.PW_AUDIT_DIR || "../../../audit";
+const AUDIT = process.env.PW_AUDIT_DIR || "test-output";
 
 // The test backend runs with USE_REAL_LLM=false and USE_REAL_SARVAM=false: every AI/Sarvam path must degrade honestly.
 const MODES = { business: "Business requirements (BRD)", awareness: "Public awareness", audit: "Field audit", deals: "B2B deals" };

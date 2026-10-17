@@ -91,4 +91,4 @@ npx playwright test
 - The three non-BRD document types are hidden from the landing page (`?modes=all` shows them) and still use their older fixed app templates.
 - Speaker attribution comes from the speaker chosen in the UI, not from voice recognition.
 
-See `CHANGES-2026-10-17.md` for everything that changed on hackathon day 1.
+See `CHANGES.md` for what changed and why, including the fixes from the 17 Oct real test.

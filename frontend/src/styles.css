@@ -650,3 +650,5 @@ body.a11y-lowVision{font-size:19px}.a11y-lowVision .card,.a11y-lowVision .widget
   h1.big{font-size:2.2rem}.hero-points li{border-right:0;margin-right:0;border-bottom:1px solid var(--line)}
 }
 @media print{.topbar,.hero-points,.lang-pill{display:none!important}body{background:#fff}}
+.fast-approve{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;justify-content:space-between}.fast-approve>div{flex:1 1 320px}.fast-approve h2{font-size:18px}
+.prefetch-note{font-style:italic}
