@@ -1,97 +1,239 @@
 # Vaani (वाणी): the voice-first BRD agent
 
-**Speak your requirements in your own language. Vaani's agent asks what you forgot, writes a Business Requirements Document in which every requirement can be played back in the speaker's own voice, and builds a first working version of the app.**
+**Describe what you need, out loud, in your own language. Vaani turns the conversation into a verified Business Requirements Document (BRD) and a first working version of the app.**
 
-Track: *Business Requirements Document (BRD) Generation Agent*. Built on Sarvam AI's speech, voice and translation APIs.
+Built on [Sarvam AI](https://www.sarvam.ai/) speech, voice and translation APIs, with an LLM (Gemini by default) for reasoning.
 
 ---
 
-## The problem
-Indian business owners describe what they need in Hindi, Tamil, Telugu, Marathi or Bengali. The IT vendor who builds it needs a precise English BRD. Requirements get lost in between: missing deadlines and budgets, numbers changed in translation, and stakeholders who contradict each other. The result is rework.
+## Contents
 
-## The workflow (6 steps)
+1. [What it is](#what-it-is)
+2. [What it does](#what-it-does)
+3. [How it works](#how-it-works)
+4. [Getting started](#getting-started)
+5. [Configuration](#configuration)
+6. [Using the app](#using-the-app)
+7. [Project structure](#project-structure)
+8. [Testing](#testing)
+9. [Limitations](#limitations)
+10. [More documentation](#more-documentation)
 
-| Step | What happens | Powered by |
-|---|---|---|
-| 1. Start | Choose the language (7: Hindi, Marathi, Tamil, Telugu, Bengali, Kannada, English) and accessibility mode (standard, low vision, Deaf/HoH typed input) | |
-| 2. Speak | One owner-facing screen: pick who is speaking (Owner, Manager…), tap the microphone, watch the transcript arrive line by line with speaker chips. Or **upload a recorded meeting** (Sarvam separates the speakers automatically) or a **photo/PDF of notes** (Sarvam Doc AI reads it). Audio is hashed with SHA-256 and kept as evidence. Names and products already in the session are sent as keyterms. | **Sarvam Saaras v4** speech-to-text (codemix mode, keyterms, timestamps), **batch diarization**, **Doc AI** |
-| 3. Agent questions | The agent checks the conversation against the 8 things every BRD needs (goal, users, features, timeline, budget, success measure, constraints, sign-off owner). It shows what is already covered, **with the exact words**, and asks only for what is missing: in your language, out loud. The completeness meter climbs as you answer. | **Sarvam 105B** (strict JSON schema; Gemini as fallback), **Sarvam Translate**, **Sarvam Bulbul** voice |
-| 4. Review | Requirements are extracted with exact source quotes. The **verifier** checks each one, flags **vague words** (jaldi, simple, achha) with a clarifying question, and the agent flags **conflicts between speakers** (for example, Owner says 50 kg, Manager says 100 kg). | Gemini (extraction) + **Sarvam 105B** (conflict check) + deterministic verifier |
-| 5. Approve | Approve each requirement: hear the original voice clip, hear the rule read back in your own language, then say "haan" or "nahi" (or use the buttons). The spoken word is recorded against the approval. | **Sarvam Bulbul** + Translate + **Saaras** |
-| 6. BRD + App | A full BRD (12 standard sections, functional requirements with traceability, acceptance criteria, open questions, a verification report and sign-off), plus a web app generated from the approved BRD. **⬇ Download BRD:** PDF, Word, JSON, YAML. **🌐 One language switch** puts the BRD (Sarvam translation under each English line) *and* the app into any of the 7 languages. Downloads then include the translation. **🔊 Listen** to a BRD summary in that language. A **vendor hand-off** table opens the page. Publish, then hand the owner the QR code or the prefilled WhatsApp link. | Gemini, **Sarvam Translate + Bulbul** |
+---
 
-## The verifier (why the AI can't slip things in)
-- **Quotes must be exact.** Every requirement and every spoken BRD item must quote the transcript verbatim. If the AI mis-copies a quote by a character or two (seen live: a dropped Hindi vowel sign), Vaani swaps in the real transcript text and labels it. Anything else is rejected and shown struck through.
-- **Numbers must be spoken.** Every number in a requirement must appear in its quote. Sarvam STT writes Hindi numbers as words ("पचास किलो"), so the model must name the exact spoken words for each number, and the UI shows them as "50 ← 'पचास'" for a human to confirm. English number words are parsed too, so "fifty kg" can't slip past.
-- **AI suggestions may not invent numbers.** The AI may suggest typical risks or assumptions, labelled "AI suggestion: confirm", but any suggestion that contains a number nobody said is blocked. Seen live: "Zero missed orders" was blocked because nobody said zero.
-- The same checks run in Python (`backend/services/verify.py`) and in the browser (`frontend/src/data/verify.js`), so user edits are re-checked instantly. Both versions are tested to give identical results.
+## What it is
 
-## What uses Sarvam (models checked against docs.sarvam.ai on 2026-10-17)
-| API | Model | Used for |
-|---|---|---|
-| Speech-to-text | `saaras:v4`, mode `codemix`, `keyterms` | Every recording and every spoken answer, with the language auto-detected (`language_code: unknown`, so Tamil speech in a Hindi session is transcribed as Tamil; set `SARVAM_STT_LANGUAGE=chosen` to force the UI language), with chunk timestamps for "hear the source" clips. Code-mixed speech ("मुझे stock alert चाहिए") stays readable; names and products from the session bias recognition. `saaras:v3` still works (set `SARVAM_STT_MODEL`). |
-| Translate | `sarvam-translate:v1` | Agent questions in your language; the BRD and the app in any of the 7 languages; bilingual Word, JSON and YAML downloads |
-| Text-to-speech | `bulbul:v4-flash`, one persona per language | Agent asks questions aloud; rules read back during approval; "Listen to BRD summary". Kannada, Hindi, Tamil, Telugu, Marathi, Bengali and English voices (`services/sarvam.py` → `V4_SPEAKERS`). |
-| Batch speech-to-text | `saaras:v4`, `with_diarization` | Uploaded meeting recordings (call recordings, WhatsApp voice notes): speakers separated automatically, timestamps per line, recording kept as evidence |
-| Document intelligence | Doc AI `digitise` | A photo or PDF of handwritten or printed notes becomes `[Notes]` transcript lines |
-| Chat | `sarvam-105b-conversations` | The interview agent: gap questions and the stakeholder-conflict check, with strict JSON schemas. Opt-in (`AGENT_LLM=sarvam`), with a fallback to the main LLM and a circuit breaker. The default is the fast Gemini model: on 17 Oct the chat endpoint returned 403 for a key that STT, TTS and Translate accepted, and every agent call paid for it. |
+Small business owners in India often describe what they need in Hindi, Tamil, Kannada or another Indian language. The vendor who builds the software needs a precise English requirements document. A lot gets lost in between: deadlines and budgets are never stated, numbers change in translation, and two stakeholders contradict each other without anyone noticing.
 
-Sarvam's sync speech-to-text API does not offer speaker diarization (that is batch-only), so speakers are chosen in the UI before each recording.
+Vaani sits in that gap. The owner speaks. Vaani transcribes, asks about anything that is missing, flags vague or conflicting statements, and writes the BRD. Every requirement in the BRD points back to the exact words someone said, and you can play back the original voice clip.
 
-**Stage insurance.** LLM answers, Bulbul audio and translations are cached on disk under `backend/data/cache` (hash of the full request). Rehearse once; the identical run on stage is instant. `VAANI_CACHE=off` disables it. The cache never stands in for a missing key.
+**Supported languages:** Hindi, Marathi, Tamil, Telugu, Bengali, Kannada and English.
 
-## Quick start
+## What it does
 
-### 1. Backend
+- **Records requirements by voice.** Live microphone capture with speaker labels, an uploaded meeting recording (speakers are separated automatically), or a photo or PDF of handwritten notes.
+- **Asks follow-up questions.** Checks the conversation against eight things every BRD needs (goal, users, features, timeline, budget, success measure, constraints, sign-off owner). It asks only about the missing ones, in your language and out loud.
+- **Extracts and verifies requirements.** Each requirement must quote the transcript word for word. Numbers must have been spoken. Vague words ("jaldi", "simple") get a clarifying question, and contradictions between speakers are flagged.
+- **Lets owners approve by voice.** Hear the original clip, hear the requirement read back in your language, then say "haan" or "nahi".
+- **Writes the BRD.** Twelve standard sections, traceability, acceptance criteria, open questions, a verification report and sign-off. Download as PDF, Word, JSON or YAML, in English or any supported language.
+- **Generates a starter app.** A single-page web app built from the approved BRD, shareable by link, QR code or WhatsApp.
+- **Includes in-app help.** A **? Help** button on every step explains what to do next, in the selected language.
+
+## How it works
+
+```
+ Browser (React + Vite)
+   Start ─▶ Speak ─▶ Agent questions ─▶ Review ─▶ Approve ─▶ BRD + App
+        │
+        │  HTTP (JSON / audio uploads)
+        ▼
+ FastAPI backend (Python)
+   speech-to-text ─ gap check ─ extraction ─ verifier ─ conflict check ─ BRD drafting ─ app generation
+        │
+        ├── Sarvam AI: Saaras (speech-to-text), Bulbul (text-to-speech), Translate, Doc AI
+        └── Main LLM: Gemini by default (OpenAI, Anthropic, Groq, OpenRouter or Sarvam also work)
+```
+
+**The verifier is what makes the output trustworthy.** It runs in the backend (`backend/services/verify.py`) and again in the browser (`frontend/src/data/verify.js`) on every edit:
+
+- A requirement whose quote is not in the transcript is rejected and shown struck through.
+- Every number in a requirement must appear in its quote, or be mapped to the spoken words ("50 ← पचास") for a person to confirm.
+- AI suggestions are labelled as suggestions, and any suggestion containing a number nobody said is blocked.
+
+**Without API keys** the app still runs end to end on built-in sample data. Every AI or Sarvam feature that is not configured says so clearly in the UI.
+
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the API routes and the full trust model.
+
+## Getting started
+
+### Prerequisites
+
+| Tool | Version |
+|---|---|
+| Python | 3.10 or newer |
+| Node.js | 18 or newer (with npm) |
+| API keys (optional) | [Sarvam AI](https://dashboard.sarvam.ai/) and one LLM provider, such as [Google AI Studio](https://aistudio.google.com/apikey) for Gemini |
+
+### 1. Clone the repository
+
 ```bash
-cd Vaani_code/vaani-repo/backend
+git clone https://github.com/Harthik777/vaani.git
+cd vaani
+```
+
+### 2. Start the backend
+
+```bash
+cd backend
+python -m venv .venv
+
+# Windows (PowerShell)
+.venv\Scripts\Activate.ps1
+# macOS / Linux
+source .venv/bin/activate
+
 pip install -r requirements.txt
+```
+
+Create your environment file from the template, then add your keys (see [Configuration](#configuration)):
+
+```bash
+# Windows (PowerShell)
+Copy-Item .env.example .env
+# macOS / Linux
+cp .env.example .env
+```
+
+Run the server:
+
+```bash
 python main.py
 ```
-Put `SARVAM_API_KEY` and `LLM_API_KEY` in `backend/.env` (see `.env.example`). Without keys, the demo still runs and every AI or Sarvam feature says clearly that it is not configured.
 
-### 2. Frontend
+The API is now at http://localhost:8000. Open http://localhost:8000/api/health to see which features are live.
+
+### 3. Start the frontend
+
+In a second terminal:
+
 ```bash
-cd Vaani_code/vaani-repo/frontend
+cd frontend
 npm install
 npm run dev
 ```
-Open http://localhost:5173. For the stage demo, choose **हिंदी** or **ಕನ್ನಡ** → **Start capturing** → **Use 2-speaker meeting demo**. The landing page shows only the BRD flow; the older document types (awareness, audit, deals) are at http://localhost:5173/?modes=all.
 
-### 3. Offline single file (no backend)
+Open **http://localhost:5173**.
+
+If the backend runs somewhere other than `http://localhost:8000`, copy `frontend/.env.example` to `frontend/.env` and set `VITE_API_BASE`.
+
+### Optional: offline single-file demo
+
 ```bash
-cd Vaani_code/vaani-repo/frontend
+cd frontend
 npm run build:standalone
 ```
-This writes `vaani-prototype.html`. The demo runs fully offline with sample data. Live AI and Sarvam features need the backend.
 
-## In-app guide
-A **? Help** button on every step answers "what do I do now?" in the selected language: deterministic step guide and FAQ without AI, Sarvam 105B with the step context when configured, read aloud by Bulbul on request.
+This writes `vaani-prototype.html` at the project root. Open it in any browser with no server running. It uses sample data only; live AI and Sarvam features need the backend.
 
-## Measured accuracy
-```bash
-cd Vaani_code/vaani-repo/backend
-python benchmark.py          # writes ../BENCHMARK.md; --no-llm for the verifier only
+## Configuration
+
+All settings live in `backend/.env`. That file is git-ignored, so **never commit real keys**. [`backend/.env.example`](backend/.env.example) lists every option with comments.
+
+The ones you are most likely to change:
+
+| Variable | Purpose |
+|---|---|
+| `SARVAM_API_KEY` | Turns on Sarvam speech-to-text, text-to-speech, translation and Doc AI |
+| `LLM_API_KEY` | Main LLM. The provider is detected from the key prefix: `AIza…`/`AQ.…` Gemini, `gsk_…` Groq, `sk-or-…` OpenRouter, `sk-ant-…` Anthropic, anything else OpenAI |
+| `LLM_MODEL`, `LLM_URL` | Override the model, or point at any OpenAI-compatible endpoint |
+| `USE_REAL_SARVAM`, `USE_REAL_LLM` | Set to `false` to force sample data even when keys are present |
+| `AGENT_LLM` | `main` (default) or `sarvam` to use Sarvam's own chat model for the interview agent |
+| `VAANI_CACHE` | `on` (default) caches LLM, voice and translation responses under `backend/data/cache` so a repeated run is instant |
+| `FRONTEND_URL`, `PUBLIC_API_URL` | Public URLs used for CORS and share links when you deploy |
+| `PUBLISH_API_KEY` | Required to publish portals remotely. Use a long random value |
+
+The frontend has one setting, `VITE_API_BASE`, in `frontend/.env`.
+
+## Using the app
+
+1. **Start.** Pick a language and an accessibility mode (standard, low vision, or typed input for Deaf and hard-of-hearing users).
+2. **Speak.** Choose who is talking (Owner, Manager…) and tap the microphone. You can also upload a meeting recording or a photo of notes. To try it without speaking, click **Use 2-speaker meeting demo**.
+3. **Agent questions.** Answer the follow-up questions for anything missing. The completeness meter fills as you go.
+4. **Review.** Check the extracted requirements, resolve vague wording, and settle any conflicts between speakers.
+5. **Approve.** Listen to each requirement and approve or reject it by voice or with the buttons.
+6. **BRD + App.** Read, translate, listen to and download the BRD, try the generated app, and share it.
+
+The landing page shows the BRD flow. Older document types (awareness, audit, deals) are available at http://localhost:5173/?modes=all.
+
+## Project structure
+
 ```
-Last run (17 Oct 2026): verifier 66/66 planted errors caught, 0 false blocks on 24 genuine requirements; conflict detector 7/7 found, 0 false alarms on Sarvam 105B.
-
-## Tests
-```bash
-cd Vaani_code/vaani-repo/backend
-python -m unittest tests/test_workflows.py tests/test_brd_agent.py tests/test_sarvam_v4.py tests/test_meeting_notes.py tests/test_clarity_breadth.py tests/test_help.py
+.
+├── backend/                 FastAPI server
+│   ├── main.py              App entry point (port 8000)
+│   ├── routes/              HTTP endpoints: stt, agent, extract, brd, tts, portals, ...
+│   ├── services/            Sarvam and LLM clients, verifier, BRD compiler, exports, cache, config
+│   ├── tests/               Python unit tests
+│   ├── benchmark.py         Accuracy benchmark for the verifier and conflict detector
+│   ├── requirements.txt
+│   └── .env.example         Configuration template (copy to .env)
+├── frontend/                React + Vite web app
+│   ├── src/components/      UI screens (Interview, Verifier, BrdView, Portal, HelpBot, ...)
+│   ├── src/data/            Client-side verifier, BRD compiler, exports, sample data
+│   ├── src/api/             Backend client
+│   ├── tests/               Playwright end-to-end tests
+│   └── scripts/             Offline single-file build
+├── shared/                  Definitions shared by Python and JavaScript (BRD sections, demo meeting, UI strings)
+├── scripts/                 Maintenance scripts
+├── docs/                    Presentation deck
+├── ARCHITECTURE.md          API routes and trust model
+├── BENCHMARK.md             Latest benchmark results
+├── CHANGES.md               Change log with reasoning
+└── PITCH.md                 Project pitch
 ```
-78 tests cover the verifier, agent, conflicts, BRD drafting, exports, Sarvam request shapes (v4 codemix and keyterms, v4-flash voices, the 105B request that answers, the cache, the circuit breaker, Kannada, meeting diarization and Doc AI notes) and access control.
+
+Runtime data (the SQLite database, response cache and recorded audio) is written to `backend/data/`, which is git-ignored.
+
+## Testing
+
+**Backend unit tests:**
 
 ```bash
-cd Vaani_code/vaani-repo/frontend
+cd backend
+python -m unittest discover -s tests
+```
+
+These cover the verifier, agent, conflict detection, BRD drafting, exports, Sarvam request formats, the cache and access control. No API keys are needed.
+
+**End-to-end browser tests:**
+
+```bash
+cd frontend
+npx playwright install chromium   # first time only
 npx playwright test
 ```
-12 end-to-end flows run in a real browser. Use `PW_WEB_PORT=5174 PW_API_PORT=8001` if the dev servers are already running, `PW_PYTHON` to point at the interpreter that has the backend requirements, `PW_AUDIT_DIR` for screenshots and PDFs (default `../../../audit`), and `PLAYWRIGHT_BROWSERS_PATH` to point at the bundled browsers.
 
-## Honest limitations
-- Live AI steps take time: about 4 s for the gap check (Sarvam 105B), 15 s for extraction, 35 s for BRD drafting and 17 s for app generation (measured 2026-10-17). The BRD page pre-drafts in the background while you approve, and results are cached, so a rehearsed run is instant.
-- Approval records who approved and when; it is not an electronic signature. Hashes show a recording was not altered; they do not prove who spoke.
-- The three non-BRD document types are hidden from the landing page (`?modes=all` shows them) and still use their older fixed app templates.
-- Speaker attribution comes from the speaker chosen in the UI, not from voice recognition.
+Playwright starts its own frontend and backend with AI turned off. If ports 5173 and 8000 are already in use, set `PW_WEB_PORT` and `PW_API_PORT`. Set `PW_PYTHON` to the Python interpreter that has the backend requirements installed (for example `backend/.venv/Scripts/python.exe`).
 
-See `CHANGES.md` for what changed and why, including the fixes from the 17 Oct real test (context leaking between sessions, 30-60 s waits) with before/after timings.
+**Accuracy benchmark:**
+
+```bash
+cd backend
+python benchmark.py            # needs keys; add --no-llm to test the verifier only
+```
+
+Results are written to [BENCHMARK.md](BENCHMARK.md).
+
+## Limitations
+
+- Live AI steps take a few seconds each (roughly 4 s for the gap check, 15 s for extraction, 35 s for BRD drafting). The BRD is drafted in the background while you approve, and responses are cached.
+- Speaker names come from the speaker selected in the UI, not from voice recognition. Uploaded meeting recordings are the exception: Sarvam separates speakers there.
+- Approval records who approved and when. It is not a legal electronic signature.
+- Audio hashes show a recording was not altered. They do not prove who spoke.
+
+## More documentation
+
+- [ARCHITECTURE.md](ARCHITECTURE.md): API routes, data flow and trust model
+- [BENCHMARK.md](BENCHMARK.md): measured verifier and conflict-detection accuracy
+- [CHANGES.md](CHANGES.md): what changed and why
+- [PITCH.md](PITCH.md): the project pitch
